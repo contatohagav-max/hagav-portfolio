@@ -85,11 +85,12 @@ export function calcularChance(prospect = {}) {
   if (/fraca|inconsistente|ruim|amadora/.test(edicao)) add('momento', 5, 'Edição atual fraca');
 
   const perfilTexto = semAcento(`${prospect.perfil} ${prospect.empresa} ${sinais.tipo || ''}`);
-  const ehAgencia = /agencia|coprodu|lancador|estrategista|assessoria/.test(perfilTexto) || verdadeiro(sinais.coprodutor);
+  // Agencia, lancador, coprodutor ou gestor de trafego: atende varios clientes, entao um contrato vira video para varios
+  const ehAgencia = /agencia|coprodu|lancador|estrategista|assessoria|gestor(a)? de trafego|trafego pago/.test(perfilTexto) || verdadeiro(sinais.coprodutor);
   const clientesAtivos = numero(sinais.clientes_ativos ?? sinais.experts_atendidos);
   if (ehAgencia) {
     // Agencia de lancamento lanca para clientes o ano todo: a demanda de video e continua
-    if (clientesAtivos !== null && clientesAtivos >= 3) add('momento', 14, `Atende ${clientesAtivos} experts agora`);
+    if (clientesAtivos !== null && clientesAtivos >= 3) add('momento', 14, `Atende ${clientesAtivos} clientes agora`);
     else add('momento', 10, 'Lança para clientes o ano todo');
   }
 
@@ -107,7 +108,7 @@ export function calcularChance(prospect = {}) {
   }
 
   // Agencia: um contrato vira video de varios experts (o tamanho do perfil dela pesa menos)
-  if (ehAgencia) add('perfil', 20, 'Agência ou coprodutor: um contrato, vários experts');
+  if (ehAgencia) add('perfil', 20, 'Atende vários clientes: um contrato, vários fluxos de vídeo');
   else if (/expert|infoprodutor|mentor|curso|escola|empresa/.test(perfilTexto)) add('perfil', 9, 'Expert com produto à venda');
   else if (/criador|influenc/.test(perfilTexto)) add('perfil', 4, 'Criador de conteúdo');
 

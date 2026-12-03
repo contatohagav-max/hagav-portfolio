@@ -9,6 +9,7 @@ import { createLead } from '@/lib/supabase';
 
 const ORIGEM_OPTIONS = [
   { value: 'prospeccao_ativa', label: 'Prospecção ativa' },
+  { value: 'meta_ads', label: 'Anúncio da Meta (tráfego pago)' },
   { value: 'indicacao', label: 'Indicação' },
   { value: 'instagram', label: 'Instagram' },
   { value: 'whatsapp', label: 'WhatsApp' },
@@ -219,7 +220,7 @@ export default function NewLeadDrawer({ onClose, onCreated }) {
         <div className="drawer-body">
           <div className="grid grid-cols-2 gap-2">
             <InfoCard label="Status inicial" value={status} />
-            <InfoCard label="Origem" value={origem} />
+            <InfoCard label="Origem" value={ORIGEM_OPTIONS.find((opt) => opt.value === origem)?.label || origem} />
             <InfoCard label="Fluxo" value={fluxo} />
             <InfoCard label="Prioridade" value={prioridade} />
             <InfoCard label="Urgência" value={urgencia} />

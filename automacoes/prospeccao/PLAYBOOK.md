@@ -4,17 +4,29 @@ Roteiro que a automação (ou qualquer pessoa da equipe) segue para encontrar, q
 
 ---
 
-## 1. Quem é o cliente
+## 1. Posicionamento e quem é o cliente
 
-**Quem contrata edição de vídeo e pode contratar a HAGAV para escalar o volume de vídeos.**
+**A HAGAV não vende "edição de vídeo".** Ela é uma **operação audiovisual terceirizada para empresas que vendem com vídeo**: entra como o time de vídeo de quem anuncia e lança. Não competimos com editor de R$ 50 nem com ferramenta de IA. O ticket-alvo é um **contrato recorrente de R$ 3.000 ou mais por mês**.
 
-| Perfil | Por que é bom | Exemplo de sinal |
-|---|---|---|
-| **Expert / infoprodutor** com lançamento ou perpétuo | Precisa de Reels, criativos de anúncio, aulas/CPL e VSL em todo ciclo | Página de captação, "lista de espera", anúncios de aula gratuita |
-| **Coprodutor / agência de lançamento** | Atende vários experts: um contrato vira vários fluxos de vídeo | Portfólio de lançamentos, "case de R$ X milhões" |
-| **Criador ou empresa com anúncio em vídeo constante** | Precisa de volume de criativos toda semana | Muitos anúncios ativos na Biblioteca da Meta |
+**Objetivo de cada abordagem:** abrir uma conversa (resposta por email, DM ou WhatsApp) com quem decide, para enviar uma proposta. Não é vender vídeo avulso na primeira mensagem.
 
-**Não abordar:** perfis sem produto/serviço vendável e com menos de 5 mil seguidores; empresas grandes com estúdio interno; conteúdo adulto, apostas ou promessas de enriquecimento rápido; quem já é cliente, lead ou pediu para sair (a API bloqueia esses automaticamente).
+### Três ofertas para três tipos de cliente
+
+| Oferta | Para quem | Dor que resolve | Sinal de que precisa agora |
+|---|---|---|---|
+| **Criativos para performance**: anúncios, variações de gancho, testes de formato, reedição dos criativos vencedores | **Gestores de tráfego** e **operações digitais** com anúncio em vídeo rodando | O tráfego pede criativo novo toda semana e a edição não acompanha | Muitos anúncios em vídeo ativos; o mesmo vídeo repetido em vários anúncios |
+| **Operação audiovisual para lançamentos**: VSL, CPL, criativos e conteúdo do lançamento numa equipe só | **Estrategistas, lançadores e coprodutores** e **experts** com lançamento | No pico do lançamento tudo vira gargalo ao mesmo tempo | Captação aberta, lista de espera, "aula gratuita", "imersão" |
+| **Terceirização para agências**: capacidade de produção sem contratar e gerenciar editor | **Agências** de lançamento, tráfego ou marketing digital | Contratar e gerenciar editor é caro e lento; a demanda oscila | Vaga de editor aberta; vários clientes no portfólio; muitos cases |
+
+**Prioridade:** agências, gestores de tráfego e lançadores vêm antes de experts sozinhos, porque um contrato vira vídeo para vários clientes.
+
+**Não abordar:**
+- quem não anuncia nem lança, ou tem menos de 5 mil seguidores;
+- empresas grandes com estúdio interno, ou influenciadores com mais de 700 mil seguidores;
+- conteúdo adulto, apostas ou promessa de dinheiro fácil;
+- quem já é cliente ou lead, ou pediu para sair (a API bloqueia esses automaticamente).
+
+**Anúncios pagos da HAGAV:** quem chega pelo anúncio no WhatsApp entra como lead no painel com origem **"Anúncios da Meta"** (`meta_ads`). Assim o painel mostra quanto cada contrato custou em anúncio, comparado com a prospecção ativa.
 
 ---
 
@@ -32,8 +44,10 @@ O painel calcula a chance de cada prospect a partir dos sinais (`painel-hagav/sr
 | 5 a 9 anúncios | +13 | | 5 mil a 20 mil | +6 |
 | 2 a 4 anúncios | +9 | | 700 mil a 1,5 mi (pode ter time interno) | +5 |
 | 1 anúncio | +5 | | Acima de 1,5 mi (costuma ter time interno) | +1 |
-| Pré-lançamento | +14 | | Agência ou coprodutor (vários clientes) | +14 |
+| Pré-lançamento | +14 | | Agência, coprodutor, lançador ou gestor de tráfego (vários clientes) | +20 |
 | Captando agora (aula, imersão, lista) | +12 | | Expert/infoprodutor com produto à venda | +9 |
+| Atende 3+ clientes agora (agência/gestor) | +14 | | | |
+| Agência sem dado de clientes (lança o ano todo) | +10 | | | |
 | Perpétuo com anúncios | +7 | | Criador de conteúdo | +4 |
 | Carrinho aberto | +5 | | Ticket alto (≥ R$ 997, mentoria) | +8 |
 | 3+ vídeos por semana | +5 | | Ticket médio (≥ R$ 297) | +4 |
@@ -107,27 +121,41 @@ Regras:
 | 2 | D+3 | Retomada curta + 1 exemplo/portfólio (hagav.com.br/portfolio) |
 | 3 | D+8 | Último contato, deixa a porta aberta |
 
-Modelo — expert em captação (etapa 1):
+Modelo — **criativos para performance** (gestor de tráfego ou operação digital), etapa 1:
 
-> **Assunto:** Os vídeos da sua captação de {mês}
+> **Assunto:** Criativos para as contas que você gerencia
 >
 > Oi {nome}, tudo bem?
 >
-> Vi que você está com {n} anúncios em vídeo rodando para {evento/turma}. Na reta de captação, o gargalo costuma ser volume: criativo novo toda semana, Reels para aquecer e as aulas editadas no prazo.
+> Vi que você toca o tráfego de {cliente/marca}, com {n} anúncios em vídeo rodando. Quem escala anúncio sabe: o que trava não é a verba, é ter criativo novo toda semana, com variação de gancho para testar.
 >
-> A HAGAV é um estúdio de edição que entra como o time de vídeo do lançamento: Reels, criativos para anúncio, aulas e VSL, com entregas recorrentes.
+> A HAGAV é uma operação de vídeo terceirizada para performance. Produzimos os anúncios, as variações e a reedição dos que estão vencendo, no ritmo da sua operação.
 >
-> Faz sentido eu te mandar 2 exemplos parecidos com o que você está fazendo?
+> Faz sentido eu te mandar 2 exemplos de variações que fizemos para contas parecidas?
 
-Modelo — coprodutor/agência (etapa 1):
+Modelo — **operação audiovisual para lançamentos** (estrategista, lançador, coprodutor ou expert), etapa 1:
 
-> **Assunto:** Edição de vídeo para os lançamentos da {agência}
+> **Assunto:** O vídeo do seu próximo lançamento numa equipe só
 >
-> Oi {nome}! Acompanhei o lançamento de {expert} que vocês tocaram. Imagino que, com vários experts ao mesmo tempo, edição vira gargalo bem no pico.
+> Oi {nome}, tudo bem?
 >
-> A HAGAV edita Reels, criativos e aulas para lançamentos, com fila dedicada por expert e prazo combinado.
+> Vi {o lançamento / a captação de "..."} que vocês estão rodando. No pico do lançamento, VSL, CPL, criativos e Reels pedem edição ao mesmo tempo, e é aí que o cronograma aperta.
 >
-> Vale uma conversa rápida para ver se dá para tirar esse peso do time?
+> A HAGAV é uma operação audiovisual terceirizada para lançamentos: VSL, CPLs, criativos e conteúdo centralizados numa equipe, com prazo combinado.
+>
+> Vale uma conversa rápida para eu entender o próximo lançamento e te mandar uma proposta?
+
+Modelo — **terceirização para agências**, etapa 1:
+
+> **Assunto:** Time de vídeo para a {agência}, sem contratar editor
+>
+> Oi {nome}, tudo bem?
+>
+> Vi que a {agência} atende {experts/marcas} como {exemplo}. Com vários clientes, edição costuma ser o setor mais difícil de dimensionar: contratar editor é lento e a demanda oscila.
+>
+> A HAGAV entra como o time de vídeo da agência, sem aparecer para o cliente final: criativos, Reels, aulas e VSL, com fila por cliente e prazo combinado.
+>
+> Faz sentido conversarmos 15 minutos para ver se dá para tirar esse peso da equipe?
 
 Modelo — etapa 2:
 

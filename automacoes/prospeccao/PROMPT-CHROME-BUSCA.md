@@ -5,16 +5,17 @@ Cole o texto abaixo no Claude do Chrome da HAGAV. Ele **só pesquisa e devolve o
 ---
 
 ```
-Tarefa: encontrar até 10 prospects com ALTA chance de contratar a HAGAV (estúdio de edição de vídeo para lançamentos: Reels, criativos de anúncio, aulas e VSL). Só pesquisar e anotar. Não envie mensagens, não siga, não curta, não comente e não preencha formulários.
+Tarefa: encontrar até 10 prospects com ALTA chance de contratar a HAGAV, uma operação audiovisual terceirizada para empresas que vendem com vídeo (criativos de performance, VSL, CPL e conteúdo de lançamento), com contrato recorrente a partir de R$ 3.000/mês. Só pesquisar e anotar. Não envie mensagens, não siga, não curta, não comente e não preencha formulários.
 
 Regras que valem para todos (a equipe reprovou influenciadores grandes e perfis só de Instagram):
 - Precisa ter EMAIL PROFISSIONAL PÚBLICO. Sem email, só traga se for excepcional (vaga aberta procurando editor).
 - Nada acima de 700 mil seguidores (costuma ter time interno). Ideal: 20 mil a 300 mil.
 - Precisa estar vendendo algo agora (captação, lista de espera, carrinho, perpétuo com anúncios).
-- Traga metade AGÊNCIAS/COPRODUTORES (parte A) e metade EXPERTS (parte B).
+- Traga a maioria de quem atende vários clientes (parte A: agências, gestores de tráfego, lançadores, coprodutores) e o resto de experts com anúncio forte (parte B).
+- Tem que ter sinal de verba: anúncios em vídeo ativos, lançamento rodando ou vários clientes. Quem não anuncia não paga R$ 3.000/mês.
 
-PARTE A — Agências e coprodutores de lançamento (um contrato vira vídeo de vários experts)
-A1. No Google e no Instagram, busque: "agência de lançamento", "coprodução de infoprodutos", "estrategista de lançamentos", "lançador", "gestão de lançamentos".
+PARTE A — Quem atende vários clientes (um contrato vira vídeo para vários)
+A1. No Google, no Instagram e no LinkedIn, busque: "gestor de tráfego", "gestora de tráfego", "tráfego pago para infoprodutores", "agência de lançamento", "coprodução de infoprodutos", "estrategista de lançamentos", "lançador".
 A2. Abra o site e o Instagram. Anote: quantos experts aparecem como clientes/cases agora (clientes_ativos), se postam vaga de editor de vídeo (vaga_editor), se citam equipe própria de vídeo (tem_time_video).
 A3. Fique com quem tem cases recentes (2025/2026) e email comercial no site.
 

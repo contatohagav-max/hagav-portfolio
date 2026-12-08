@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import EmptyState from '@/components/ui/EmptyState';
-import AprovacaoView from '@/components/prospeccao/AprovacaoView';
+import AprovacaoView, { PainelAprovacao } from '@/components/prospeccao/AprovacaoView';
 import EncanamentoView from '@/components/prospeccao/EncanamentoView';
 import RadarView from '@/components/prospeccao/RadarView';
 import { ChanceBadge, FatoresChance, QuadranteTag } from '@/components/prospeccao/ChanceBadge';
@@ -200,7 +200,7 @@ function MessageItem({ message }) {
   );
 }
 
-function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated }) {
+function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated, rascunhos = [], onAprovacao }) {
   const [messages, setMessages] = useState([]);
   const [loadingMessages, setLoadingMessages] = useState(true);
   const [notas, setNotas] = useState(prospect.notas || '');
@@ -274,12 +274,19 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated })
   const sinais = prospect.sinais && typeof prospect.sinais === 'object' ? Object.entries(prospect.sinais) : [];
   const chanceInfo = useMemo(() => calcularChance(prospect), [prospect]);
   const closed = ['convertido', 'descadastrado', 'descartado'].includes(prospect.status);
+  const historico = rascunhos.length ? messages.filter((m) => m.status !== 'rascunho') : messages;
 
   return (
-    <Modal open onClose={onClose} title={prospect.nome} width="max-w-3xl">
+    <Modal open onClose={onClose} title={prospect.nome} width="max-w-4xl">
       <div className="space-y-5">
         <div className="flex flex-wrap items-center gap-2">
-          <StatusPill status={prospect.status} />
+          {rascunhos.length > 0 ? (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-medium whitespace-nowrap bg-hagav-gold/15 text-hagav-gold border-hagav-gold/40">
+              Para aprovar
+            </span>
+          ) : (
+            <StatusPill status={prospect.status} />
+          )}
           <ChanceBadge info={chanceInfo} />
           <QuadranteTag info={chanceInfo} />
           {prospect.momento && (
@@ -338,6 +345,10 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated })
           </div>
         </div>
 
+        {rascunhos.length > 0 && (
+          <PainelAprovacao prospect={prospect} mensagens={rascunhos} canManage={canManage} onDone={onAprovacao} />
+        )}
+
         <div>
           <p className="text-[11px] uppercase tracking-wider text-hagav-gray mb-2">Ver perfil</p>
           <PerfilPreview prospect={prospect} />
@@ -360,11 +371,11 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated })
           <p className="text-[11px] uppercase tracking-wider text-hagav-gray mb-2">Histórico de mensagens</p>
           {loadingMessages ? (
             <RefreshCw size={16} className="animate-spin text-hagav-gold" />
-          ) : messages.length === 0 ? (
-            <p className="text-xs text-hagav-gray">Nenhuma mensagem ainda.</p>
+          ) : historico.length === 0 ? (
+            <p className="text-xs text-hagav-gray">{rascunhos.length ? 'Nada enviado ainda: as mensagens acima esperam aprovação.' : 'Nenhuma mensagem ainda.'}</p>
           ) : (
             <div className="space-y-2">
-              {messages.map((message) => <MessageItem key={message.id} message={message} />)}
+              {historico.map((message) => <MessageItem key={message.id} message={message} />)}
             </div>
           )}
         </div>
@@ -466,7 +477,7 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated })
                     <XCircle size={13} /> Sem interesse
                   </button>
                 )}
-                {['novo', 'em_sequencia', 'nao_agora', 'sem_resposta'].includes(prospect.status) && (
+                {['novo', 'em_sequencia', 'nao_agora', 'sem_resposta'].includes(prospect.status) && !rascunhos.length && (
                   <button type="button" className="btn-ghost btn-sm" onClick={descartar} disabled={busy}>
                     <XCircle size={13} /> Descartar
                   </button>
@@ -666,7 +677,7 @@ export default function ProspeccaoPage() {
   function handleUpdated(updated, message) {
     setSelected(updated);
     setFeedback(message || 'Salvo.');
-    setTimeout(() => setFeedback(''), 3500);
+    setTimeout(() => setFeedback(''), 5000);
     loadSummary().catch(() => null);
     loadList().catch(() => null);
   }
@@ -737,7 +748,15 @@ export default function ProspeccaoPage() {
       </div>
 
       {loadError && <p className="text-xs text-red-300 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{loadError}</p>}
-      {feedback && <p className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-3 py-2">{feedback}</p>}
+      {/* Aviso flutuante: aparece por cima do pop-up do prospect */}
+      {feedback && (
+        <p
+          role="status"
+          className="fixed bottom-4 right-4 z-[60] max-w-sm text-sm text-emerald-300 bg-hagav-black/95 border border-emerald-500/40 rounded-xl px-4 py-3 shadow-card"
+        >
+          {feedback}
+        </p>
+      )}
 
       {view === 'encanamento' && (
         <EncanamentoView prospects={allProspects} idsComRascunho={idsComRascunho} onAbrirAba={abrirAba} />
@@ -791,7 +810,7 @@ export default function ProspeccaoPage() {
       </div>
 
       {tab === 'aprovar' ? (
-        <AprovacaoView drafts={drafts} canManage={canManage} onChanged={handleDraftsChanged} />
+        <AprovacaoView drafts={drafts} onAbrir={setSelected} />
       ) : tab === 'atividade' ? (
         <ActivityPanel
           notifications={notifications}
@@ -841,6 +860,12 @@ export default function ProspeccaoPage() {
           actorEmail={actor?.email || ''}
           onClose={() => setSelected(null)}
           onUpdated={handleUpdated}
+          rascunhos={drafts.find((d) => d.prospect.id === selected.id)?.mensagens || []}
+          onAprovacao={(_id, mensagem) => {
+            setSelected(null);
+            handleDraftsChanged(mensagem);
+            loadList().catch(() => null);
+          }}
         />
       )}
     </div>

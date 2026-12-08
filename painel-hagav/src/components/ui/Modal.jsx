@@ -45,6 +45,9 @@ export default function Modal({
       <div
         className={adaptiveWidthKey ? 'modal-panel' : `modal-panel ${width}`}
         style={adaptiveWidthKey ? adaptivePanel.panelStyle : undefined}
+        role="dialog"
+        aria-modal="true"
+        aria-label={typeof title === 'string' ? title : undefined}
       >
         {adaptiveWidthKey && adaptivePanel.showResizeHandle ? (
           <div
@@ -58,6 +61,7 @@ export default function Modal({
           <h2 className="text-base font-semibold text-hagav-white">{title}</h2>
           <button
             onClick={onClose}
+            aria-label="Fechar"
             className="text-hagav-gray hover:text-hagav-white p-2 rounded-lg hover:bg-hagav-muted/40 transition-colors"
           >
             <X size={16} />

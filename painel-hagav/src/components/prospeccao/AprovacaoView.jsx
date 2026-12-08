@@ -1,13 +1,11 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Check, Copy, ExternalLink, Eye, Instagram, Mail, Send, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { Check, Copy, Eye, Instagram, Mail, Send, ThumbsDown, ThumbsUp } from 'lucide-react';
 import EmptyState from '@/components/ui/EmptyState';
-import { ChanceBadge, FatoresChance, QuadranteTag } from '@/components/prospeccao/ChanceBadge';
-import PerfilPreview from '@/components/prospeccao/PerfilPreview';
+import { ChanceBadge, QuadranteTag } from '@/components/prospeccao/ChanceBadge';
 import { calcularChance } from '@/lib/prospeccao-chance';
 import {
-  MOMENTO_LABELS,
   MOTIVOS_REPROVACAO,
   approveDrafts,
   markDraftSentManually,
@@ -31,15 +29,14 @@ function rotuloEtapa(mensagem, agenda) {
   return dias ? `Follow-up ${etapa - 1} · ${dias} dias depois, se não responder` : `Follow-up ${etapa - 1}`;
 }
 
-function CartaoAprovacao({ item, canManage, onDone }) {
-  const { prospect, mensagens } = item;
-  const info = useMemo(() => calcularChance(prospect), [prospect]);
+// Mensagens em rascunho de um prospect: editar, aprovar (email), marcar DM enviada ou reprovar.
+// Fica dentro do pop-up do prospect.
+export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
   const [edicoes, setEdicoes] = useState({});
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState('');
   const [reprovando, setReprovando] = useState(false);
   const [copiado, setCopiado] = useState('');
-  const [verPerfil, setVerPerfil] = useState(false);
 
   const emails = mensagens.filter((m) => m.canal === 'email');
   const manuais = mensagens.filter((m) => m.canal !== 'email');
@@ -66,7 +63,7 @@ function CartaoAprovacao({ item, canManage, onDone }) {
   );
   const marcarEnviada = (m) => executar(
     () => markDraftSentManually(prospect, m, edicoes[m.id]),
-    `DM para ${prospect.nome} marcada como enviada. Se a pessoa responder, registre no painel.`,
+    `DM para ${prospect.nome} marcada como enviada. Se a pessoa responder, use "Registrar resposta".`,
   );
   const reprovar = (motivo) => executar(
     () => rejectProspect(prospect, motivo),
@@ -84,48 +81,8 @@ function CartaoAprovacao({ item, canManage, onDone }) {
   }
 
   return (
-    <div className="hcard space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-base font-semibold text-hagav-white">{prospect.nome}</p>
-          <p className="text-xs text-hagav-gray">
-            {[prospect.perfil, prospect.nicho, prospect.empresa].filter(Boolean).join(' · ')}
-            {prospect.seguidores ? ` · ${Number(prospect.seguidores).toLocaleString('pt-BR')} seguidores` : ''}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <ChanceBadge info={info} />
-          <QuadranteTag info={info} />
-          {prospect.momento && (
-            <span className="text-[11px] px-2 py-0.5 rounded-full border border-hagav-border text-hagav-light">
-              {MOMENTO_LABELS[prospect.momento] || prospect.momento}
-            </span>
-          )}
-        </div>
-      </div>
-
-      {prospect.resumo && <p className="text-sm text-hagav-light leading-relaxed">{prospect.resumo}</p>}
-      <FatoresChance info={info} />
-
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-        {prospect.email && <span className="inline-flex items-center gap-1.5 text-hagav-light"><Mail size={12} /> {prospect.email}</span>}
-        {prospect.instagram && (
-          <a className="inline-flex items-center gap-1.5 text-hagav-light hover:text-hagav-gold" href={`https://instagram.com/${prospect.instagram}`} target="_blank" rel="noreferrer">
-            <Instagram size={12} /> @{prospect.instagram}
-          </a>
-        )}
-        {prospect.fonte_url && (
-          <a className="inline-flex items-center gap-1.5 text-hagav-gold" href={prospect.fonte_url} target="_blank" rel="noreferrer">
-            Ver onde achei <ExternalLink size={11} />
-          </a>
-        )}
-        <button type="button" className={verPerfil ? 'btn-ghost btn-sm border-hagav-gold/40 text-hagav-gold' : 'btn-ghost btn-sm'} onClick={() => setVerPerfil((v) => !v)}>
-          <Eye size={13} /> {verPerfil ? 'Esconder perfil' : 'Ver perfil aqui'}
-        </button>
-      </div>
-
-      {verPerfil && <PerfilPreview prospect={prospect} />}
-
+    <div className="rounded-xl border border-hagav-gold/30 bg-hagav-gold/5 p-3 space-y-3">
+      <p className="text-[11px] uppercase tracking-wider text-hagav-gold">Mensagens para aprovar</p>
       {emails.length > 0 && (
         <div className="space-y-3">
           <p className="text-[11px] uppercase tracking-wider text-hagav-gray">Sequência por email ({emails.length} {emails.length === 1 ? 'mensagem' : 'mensagens'})</p>
@@ -216,20 +173,64 @@ function CartaoAprovacao({ item, canManage, onDone }) {
   );
 }
 
-export default function AprovacaoView({ drafts, canManage, onChanged }) {
-  const [feitos, setFeitos] = useState([]);
+function iniciais(nome) {
+  const partes = String(nome || '?').trim().split(/\s+/).filter(Boolean);
+  return ((partes[0]?.[0] || '?') + (partes.length > 1 ? partes[partes.length - 1][0] : '')).toUpperCase();
+}
+
+function CartaoPessoa({ item, onAbrir }) {
+  const { prospect, mensagens, info } = item;
+  const emails = mensagens.filter((m) => m.canal === 'email').length;
+  const dms = mensagens.filter((m) => m.canal !== 'email').length;
+  return (
+    <button
+      type="button"
+      onClick={() => onAbrir(prospect)}
+      className="hcard p-4 text-left w-full h-full flex flex-col gap-3 transition-colors hover:border-hagav-gold/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-hagav-gold"
+    >
+      <div className="flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-hagav-border bg-hagav-surface text-sm font-semibold text-hagav-light" aria-hidden="true">
+          {iniciais(prospect.nome)}
+        </span>
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold text-hagav-white truncate">{prospect.nome}</span>
+          <span className="block text-xs text-hagav-gray truncate">
+            {[prospect.perfil, prospect.nicho].filter(Boolean).join(' · ') || '—'}
+          </span>
+          {prospect.seguidores ? (
+            <span className="block text-[11px] text-hagav-gray">{Number(prospect.seguidores).toLocaleString('pt-BR')} seguidores</span>
+          ) : null}
+        </span>
+      </div>
+      <span className="flex flex-wrap items-center gap-1.5">
+        <ChanceBadge info={info} />
+        <QuadranteTag info={info} />
+        {emails > 0 && (
+          <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border border-hagav-border text-hagav-light">
+            <Mail size={11} aria-hidden="true" /> {emails} {emails === 1 ? 'email' : 'emails'}
+          </span>
+        )}
+        {dms > 0 && (
+          <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border border-hagav-border text-hagav-light">
+            <Instagram size={11} aria-hidden="true" /> DM
+          </span>
+        )}
+      </span>
+      {prospect.resumo && <span className="block text-xs text-hagav-light leading-relaxed line-clamp-3">{prospect.resumo}</span>}
+      <span className="mt-auto inline-flex items-center gap-1 text-xs font-medium text-hagav-gold">
+        <Eye size={13} aria-hidden="true" /> Abrir tudo
+      </span>
+    </button>
+  );
+}
+
+export default function AprovacaoView({ drafts, onAbrir }) {
   const ordenados = useMemo(
     () => drafts
-      .filter((d) => !feitos.includes(d.prospect.id))
-      .map((d) => ({ ...d, chance: calcularChance(d.prospect).chance }))
-      .sort((a, b) => b.chance - a.chance),
-    [drafts, feitos],
+      .map((d) => ({ ...d, info: calcularChance(d.prospect) }))
+      .sort((a, b) => b.info.chance - a.info.chance),
+    [drafts],
   );
-
-  function concluir(id, mensagem) {
-    setFeitos((f) => [...f, id]);
-    onChanged(mensagem);
-  }
 
   if (!ordenados.length) {
     return (
@@ -244,12 +245,13 @@ export default function AprovacaoView({ drafts, canManage, onChanged }) {
   return (
     <div className="space-y-3">
       <p className={classNames('text-xs text-hagav-gray')}>
-        Ordenados pela chance de fechar. Nada é enviado sem aprovação: emails aprovados entram na fila (até 10 por dia, dias úteis);
-        DMs do Instagram você envia pelo app e marca aqui.
+        Ordenados pela chance de fechar. Clique numa pessoa para ver perfil, mensagens e aprovar ou reprovar. Nada é enviado sem aprovação.
       </p>
-      {ordenados.map((item) => (
-        <CartaoAprovacao key={item.prospect.id} item={item} canManage={canManage} onDone={concluir} />
-      ))}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {ordenados.map((item) => (
+          <CartaoPessoa key={item.prospect.id} item={item} onAbrir={onAbrir} />
+        ))}
+      </div>
     </div>
   );
 }

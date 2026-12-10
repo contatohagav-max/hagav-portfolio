@@ -673,7 +673,7 @@ export async function updateLead(id, patch) {
   const client = getSupabase();
   if (!client) throw new Error('Supabase não configurado');
 
-  const payload = normalizeLeadPatchToDeals(patch);
+  const payload = await preservarFichaDoBanco(client, id, normalizeLeadPatchToDeals(patch));
   const { data, error } = await client
     .from('deals')
     .update(payload)
@@ -1377,13 +1377,31 @@ export async function fetchClientesContratos({
   return contratos;
 }
 
+// A ficha do cliente (deals.detalhes.ficha) so muda por salvarSecaoFicha.
+// Quem grava detalhes a partir de uma copia local antiga nao pode apagar a ficha:
+// a versao do banco sempre prevalece.
+async function preservarFichaDoBanco(client, id, payload) {
+  const detalhes = payload?.detalhes;
+  if (!detalhes || typeof detalhes !== 'object' || Array.isArray(detalhes)) return payload;
+  const { data: atual, error } = await client.from('deals').select('detalhes').eq('id', id).maybeSingle();
+  if (error) return payload;
+  let detalhesBanco = atual?.detalhes;
+  if (typeof detalhesBanco === 'string') {
+    try { detalhesBanco = JSON.parse(detalhesBanco); } catch { detalhesBanco = null; }
+  }
+  const fichaBanco = detalhesBanco && typeof detalhesBanco === 'object' ? detalhesBanco.ficha : undefined;
+  const { ficha: _fichaLocal, ...resto } = detalhes;
+  return { ...payload, detalhes: fichaBanco ? { ...resto, ficha: fichaBanco } : resto };
+}
+
 export async function updateDeal(id, patch) {
   const client = getSupabase();
   if (!client) throw new Error('Supabase não configurado');
 
+  const payload = await preservarFichaDoBanco(client, id, { ...(patch || {}) });
   const { data, error } = await client
     .from('deals')
-    .update({ ...(patch || {}) })
+    .update(payload)
     .eq('id', id)
     .select('*')
     .single();

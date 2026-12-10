@@ -367,7 +367,7 @@ const lists = safeInsights.lists;
             {hojeTexto}{lastRefreshLabel ? ` · atualizado às ${lastRefreshLabel}` : ''}
           </p>
         </div>
-        <EduTooltip {...UPDATE_TOOLTIP} className="w-auto" panelClassName="left-auto right-0 translate-x-0">
+        <EduTooltip {...UPDATE_TOOLTIP} side="bottom" className="w-auto" panelClassName="left-auto right-0 translate-x-0">
           <button onClick={load} disabled={loading} className="btn-ghost btn-sm">
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
             Atualizar

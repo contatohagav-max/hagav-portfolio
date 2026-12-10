@@ -1,5 +1,6 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
@@ -477,7 +478,13 @@ export default function ClientesPage() {
   const [loadError, setLoadError] = useState('');
   const [feedback, setFeedback] = useState('');
 
-  const [search, setSearch] = useState('');
+  const searchParams = useSearchParams();
+  const [search, setSearch] = useState(searchParams.get('search') || '');
+  // A busca do topo abre esta pagina ja filtrada (?search=...)
+  useEffect(() => {
+    const vindo = searchParams.get('search');
+    if (vindo) setSearch(vindo);
+  }, [searchParams]);
   const [statusContrato, setStatusContrato] = useState('');
   const [recorrenteFilter, setRecorrenteFilter] = useState('');
   const [renovacaoProximaOnly, setRenovacaoProximaOnly] = useState(false);

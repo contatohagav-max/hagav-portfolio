@@ -3,104 +3,102 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Calculator, Clapperboard, FileText, Kanban, Landmark, LayoutDashboard, Radar, Settings, Target, Users, X } from 'lucide-react';
-import EduTooltip from '@/components/ui/EduTooltip';
+import {
+  Calculator,
+  Clapperboard,
+  FileText,
+  Handshake,
+  Kanban,
+  Landmark,
+  LayoutDashboard,
+  PiggyBank,
+  Radar,
+  Settings,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { classNames } from '@/lib/utils';
 import { roleLabel } from '@/lib/auth';
-import { fetchQuerConversarCount } from '@/lib/prospeccao-repository';
+import { fetchDrafts, fetchQuerConversarCount } from '@/lib/prospeccao-repository';
 
-const NAV = [
-  { href: '/', label: 'Dashboard', icon: LayoutDashboard, permission: 'readDashboard' },
-  { href: '/prospeccao', label: 'Prospecção', icon: Radar, permission: 'readProspeccao' },
-  { href: '/leads', label: 'Leads', icon: Users, permission: 'readLeads' },
-  { href: '/orcamentos', label: 'Orçamentos', icon: FileText, permission: 'readOrcamentos' },
-  { href: '/clientes', label: 'Clientes', icon: Users, permission: 'readClientes' },
-  { href: '/pipeline', label: 'Pipeline', icon: Kanban, permission: 'readPipeline' },
-  { href: '/producao', label: 'Produção', icon: Clapperboard, permission: 'readProducao' },
-  { href: '/financeiro', label: 'Financeiro', icon: Landmark, permission: 'readFinanceiro' },
-  { href: '/contabilidade', label: 'Contabilidade', icon: Calculator, permission: 'readFinanceiro' },
-  { href: '/metas', label: 'Metas da empresa', icon: Target, permission: 'readFinanceiro' },
-  { href: '/configuracoes', label: 'Configurações', icon: Settings, permission: 'manageSettings' },
+// Menu por area: o caminho de um cliente na HAGAV (achar -> vender -> entregar -> receber).
+const GRUPOS = [
+  {
+    titulo: null,
+    itens: [
+      { href: '/', label: 'Início', icon: LayoutDashboard, permission: 'readDashboard', dica: 'O que fazer hoje e os números do mês' },
+    ],
+  },
+  {
+    titulo: 'Vendas',
+    itens: [
+      { href: '/prospeccao', label: 'Prospecção', icon: Radar, permission: 'readProspeccao', dica: 'Quem a automação encontrou, abordou e quem respondeu' },
+      { href: '/leads', label: 'Leads', icon: UserPlus, permission: 'readLeads', dica: 'Contatos novos para qualificar' },
+      { href: '/orcamentos', label: 'Orçamentos', icon: FileText, permission: 'readOrcamentos', dica: 'Propostas: preço, envio e fechamento' },
+      { href: '/pipeline', label: 'Funil de vendas', icon: Kanban, permission: 'readPipeline', dica: 'Todos os negócios por etapa, arrastando os cartões' },
+    ],
+  },
+  {
+    titulo: 'Entrega',
+    itens: [
+      { href: '/clientes', label: 'Clientes', icon: Handshake, permission: 'readClientes', dica: 'Contratos, vigência e renovação' },
+      { href: '/producao', label: 'Produção', icon: Clapperboard, permission: 'readProducao', dica: 'Demandas em edição, prazos e entregas' },
+    ],
+  },
+  {
+    titulo: 'Dinheiro',
+    itens: [
+      { href: '/financeiro', label: 'Financeiro', icon: Landmark, permission: 'readFinanceiro', dica: 'Entradas, contas a pagar e a receber' },
+      { href: '/contabilidade', label: 'Contabilidade', icon: Calculator, permission: 'readFinanceiro', dica: 'Para onde vai o dinheiro, saúde da empresa e limite do MEI' },
+      { href: '/metas', label: 'Metas e reservas', icon: PiggyBank, permission: 'readFinanceiro', dica: 'Reservas, equipamentos e quanto guardar por semana' },
+    ],
+  },
 ];
 
-const NAV_TOOLTIPS = {
-  '/': {
-    title: 'Dashboard',
-    whatIs: 'Visão executiva dos indicadores comerciais.',
-    purpose: 'Acompanhar performance diária e prioridades do funil.',
-    observe: 'Foque em conversão, urgências e follow-up atrasado.',
-  },
-  '/prospeccao': {
-    title: 'Prospecção',
-    whatIs: 'Topo de funil alimentado pela automação.',
-    purpose: 'Ver quem foi encontrado, abordado e quem respondeu.',
-    observe: 'Quem quer conversar fica em destaque esperando a equipe.',
-  },
-  '/leads': {
-    title: 'Leads',
-    whatIs: 'Etapa de triagem e qualificação dos novos contatos.',
-    purpose: 'Validar lead real antes de gerar orçamento.',
-    observe: 'Somente leads qualificados devem seguir para Orçamentos.',
-  },
-  '/orcamentos': {
-    title: 'Orçamentos',
-    whatIs: 'Etapa comercial de proposta, ajuste e fechamento.',
-    purpose: 'Precificar, negociar e aprovar proposta comercial.',
-    observe: 'Mantenha foco em proposta_enviada, ajustando e aprovado.',
-  },
-  '/clientes': {
-    title: 'Clientes',
-    whatIs: 'Carteira de contratos fechados e pós-venda.',
-    purpose: 'Acompanhar vigência, renovação e reenvio de documentos.',
-    observe: 'Priorize contratos com renovação próxima.',
-  },
-  '/pipeline': {
-    title: 'Pipeline',
-    whatIs: 'Quadro visual das etapas do processo comercial.',
-    purpose: 'Mover oportunidades com clareza de status.',
-    observe: 'Evite acúmulo em Novo, Contatado e Qualificado.',
-  },
-  '/producao': {
-    title: 'Produção',
-    whatIs: 'Kanban das demandas aprovadas e em execução.',
-    purpose: 'Controlar materiais, edição, revisão, render e entrega.',
-    observe: 'Toda demanda deve ter responsável, prazo e próxima ação.',
-  },
-  '/financeiro': {
-    title: 'Financeiro',
-    whatIs: 'Caixa operacional ligado aos projetos aprovados.',
-    purpose: 'Acompanhar recebimentos, custos, vencimentos e margem.',
-    observe: 'Priorize contas atrasadas e atualize pagamentos realizados.',
-  },
-  '/contabilidade': {
-    title: 'Contabilidade HAGAV',
-    whatIs: 'Visão do dinheiro: de onde vem, para onde vai e se está saudável.',
-    purpose: 'Decidir gastos, reservas e o próximo degrau de crescimento.',
-    observe: 'Comece pelos alarmes no topo: imposto atrasado é prioridade.',
-  },
-  '/metas': {
-    title: 'Metas da empresa',
-    whatIs: 'Planejamento de reservas, equipamentos e estudo.',
-    purpose: 'Decidir quanto guardar e quando liberar investimentos.',
-    observe: 'A meta principal deve proteger a distribuição semanal.',
-  },
-};
+const AJUSTES = { href: '/configuracoes', label: 'Configurações', icon: Settings, permission: 'manageSettings', dica: 'Preços, margens e pesos do score' };
+
+function ItemMenu({ item, ativo, badge, onClose }) {
+  const Icon = item.icon;
+  return (
+    <Link href={item.href} onClick={onClose} title={item.dica} aria-current={ativo ? 'page' : undefined}>
+      <span className={classNames('nav-item', ativo && 'active')}>
+        <Icon size={16} strokeWidth={ativo ? 2.4 : 1.8} aria-hidden="true" />
+        <span className="truncate">{item.label}</span>
+        {badge > 0 && (
+          <span
+            className="ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-hagav-gold text-hagav-black"
+            title={`${badge} esperando a equipe`}
+          >
+            {badge}
+          </span>
+        )}
+      </span>
+    </Link>
+  );
+}
 
 export default function Sidebar({ open, onClose }) {
   const pathname = usePathname();
   const { actor, can } = useAuth();
   const canSeeProspeccao = can('readProspeccao');
-  const [querConversar, setQuerConversar] = useState(0);
+  const [pendentes, setPendentes] = useState(0);
 
+  // Prospeccao pede acao quando alguem quer conversar ou ha mensagens esperando aprovacao
   useEffect(() => {
     if (!canSeeProspeccao) return undefined;
     let active = true;
-    const refresh = () => fetchQuerConversarCount().then((n) => { if (active) setQuerConversar(n); }).catch(() => null);
+    const refresh = () => Promise.all([
+      fetchQuerConversarCount().catch(() => 0),
+      fetchDrafts().then((d) => d.length).catch(() => 0),
+    ]).then(([conversar, aprovar]) => { if (active) setPendentes(conversar + aprovar); });
     refresh();
     const timer = setInterval(refresh, 120000);
     return () => { active = false; clearInterval(timer); };
   }, [canSeeProspeccao, pathname]);
+
+  const ativo = (href) => pathname === href || (href !== '/' && pathname.startsWith(href));
+  const permitido = (item) => (item.permission ? can(item.permission) : true);
 
   return (
     <aside className={classNames(
@@ -110,47 +108,43 @@ export default function Sidebar({ open, onClose }) {
       open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
     )}>
       <div className="flex items-center justify-between px-4 py-4 border-b border-hagav-border">
-        <div className="flex items-center gap-3">
+        <Link href="/" onClick={onClose} className="flex items-center gap-3" aria-label="HAGAV Studio: início">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/admin/hagav-logo.png" alt="HAGAV Studio" className="h-10 w-auto object-contain" />
-        </div>
-        <button onClick={onClose} className="lg:hidden text-hagav-gray hover:text-hagav-white p-1 rounded">
+        </Link>
+        <button onClick={onClose} className="lg:hidden text-hagav-gray hover:text-hagav-white p-1 rounded" aria-label="Fechar menu">
           <X size={16} />
         </button>
       </div>
 
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        {NAV.filter((item) => item.permission ? can(item.permission) : true).map(({ href, label, icon: Icon }) => {
-          const active = pathname === href || (href !== '/' && pathname.startsWith(href));
-          const tooltip = NAV_TOOLTIPS[href];
+      <nav className="flex-1 px-3 py-3 overflow-y-auto" aria-label="Menu principal">
+        {GRUPOS.map((grupo) => {
+          const itens = grupo.itens.filter(permitido);
+          if (!itens.length) return null;
           return (
-            <EduTooltip
-              key={href}
-              enabled={Boolean(tooltip)}
-              side="right"
-              className="w-full"
-              panelClassName="w-[230px]"
-              {...tooltip}
-            >
-              <Link href={href} onClick={onClose}>
-                <span className={classNames('nav-item', active && 'active')}>
-                  <Icon size={16} strokeWidth={active ? 2.5 : 1.8} />
-                  {label}
-                  {href === '/prospeccao' && querConversar > 0 && (
-                    <span className="ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-hagav-gold text-hagav-black">
-                      {querConversar}
-                    </span>
-                  )}
-                </span>
-              </Link>
-            </EduTooltip>
+            <div key={grupo.titulo || 'inicio'} className="mb-3">
+              {grupo.titulo && (
+                <p className="px-3.5 pt-2 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-hagav-gray/70">{grupo.titulo}</p>
+              )}
+              <div className="space-y-0.5">
+                {itens.map((item) => (
+                  <ItemMenu
+                    key={item.href}
+                    item={item}
+                    ativo={ativo(item.href)}
+                    badge={item.href === '/prospeccao' ? pendentes : 0}
+                    onClose={onClose}
+                  />
+                ))}
+              </div>
+            </div>
           );
         })}
       </nav>
 
-      <div className="px-5 py-4 border-t border-hagav-border">
-        <p className="text-[10px] text-hagav-gray/60 uppercase tracking-widest">HAGAV Studio</p>
-        <p className="text-[10px] text-hagav-gray/40">Acesso {roleLabel(actor?.role || 'viewer')}</p>
+      <div className="px-3 py-3 border-t border-hagav-border space-y-2">
+        {permitido(AJUSTES) && <ItemMenu item={AJUSTES} ativo={ativo(AJUSTES.href)} badge={0} onClose={onClose} />}
+        <p className="px-3.5 text-[10px] text-hagav-gray/60">HAGAV Studio · acesso {roleLabel(actor?.role || 'viewer').toLowerCase()}</p>
       </div>
     </aside>
   );

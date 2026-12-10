@@ -13,10 +13,7 @@ import {
   Timer,
   RefreshCw,
   TrendingUp,
-  Filter,
   Workflow,
-  AlertTriangle,
-  ClipboardList,
 } from 'lucide-react';
 import {
   BarChart,
@@ -30,9 +27,10 @@ import {
 import MetricCard from '@/components/dashboard/MetricCard';
 import RecentLeads from '@/components/dashboard/RecentLeads';
 import HojePanel from '@/components/dashboard/HojePanel';
+import CartoesDinheiro from '@/components/dashboard/CartoesDinheiro';
 import EduTooltip from '@/components/ui/EduTooltip';
 import { fetchDashboardMetrics } from '@/lib/supabase';
-import { URGENCIA_LABELS, fmtBRL, fmtPercent, fmtHours, rotuloOrigem } from '@/lib/utils';
+import { fmtBRL, fmtPercent, fmtHours, rotuloOrigem } from '@/lib/utils';
 
 
 const EMPTY_INSIGHTS = {
@@ -202,7 +200,6 @@ const TOOLTIP_STYLE = { background: '#161616', border: '1px solid #2A2A2A', bord
 const EIXO_CATEGORIA = { fill: '#c9c7c2', fontSize: 12 };
 const CURSOR = { fill: 'rgba(255,255,255,0.04)' };
 const COR_BARRA = '#F5A623';
-const CORES_URGENCIA = { alta: '#d03b3b', media: '#fab219', baixa: '#77756f' };
 
 // Barras horizontais: a altura acompanha a quantidade de categorias, para os nomes caberem inteiros.
 // Rotulo ao lado da barra numa linha so (o padrao do recharts quebra o texto em espacos estreitos).
@@ -315,8 +312,14 @@ const lists = safeInsights.lists;
     { id: 'followup_atrasado', label: 'Follow-up atrasado', value: m.followupAtrasado, icon: Clock3, onClick: () => router.push('/leads?followup=1'), title: 'Filtrar follow-up atrasado' },
     { id: 'tempo_resposta_medio', label: 'Tempo médio de resposta', value: fmtHours(m.tempoMedioResposta), icon: Timer, onClick: () => router.push('/leads'), title: 'Abrir leads e revisar tempos de resposta' },
   ];
-  const kpisPrincipais = metricCards.slice(0, 4);
-  const kpisOperacionais = metricCards.slice(4);
+  // Numeros do mes: os 4 de vendas que mais dizem; o resto virou item do "Para fazer hoje" ou saiu.
+  const kpisVendas = metricCards.filter((c) => ['leads_mes', 'orcamentos_aberto', 'receita_fechada_mes', 'taxa_conversao'].includes(c.id));
+  const hojeTexto = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const extrasHoje = [
+    m.followupAtrasado > 0 && { nivel: 'atencao', titulo: `${m.followupAtrasado} ${m.followupAtrasado === 1 ? 'follow-up atrasado' : 'follow-ups atrasados'} em leads`, detalhe: 'Leads esperando retorno da equipe.', href: '/leads?followup=1' },
+    lists.orcUrgentes.length > 0 && { nivel: 'atencao', titulo: `${lists.orcUrgentes.length} ${lists.orcUrgentes.length === 1 ? 'orçamento urgente' : 'orçamentos urgentes'}`, detalhe: lists.orcUrgentes.slice(0, 3).map((o) => o.nome).filter(Boolean).join(', '), href: '/orcamentos?urgencia=alta' },
+    lists.orcSemRevisao.length > 0 && { nivel: 'info', titulo: `${lists.orcSemRevisao.length} ${lists.orcSemRevisao.length === 1 ? 'orçamento' : 'orçamentos'} para revisar antes de enviar`, detalhe: 'Proposta montada, falta conferir preço e escopo.', href: '/orcamentos?status_orcamento=orcamento' },
+  ].filter(Boolean);
 
   const pipelineLabelMap = {
     novo: 'Novo',
@@ -339,48 +342,12 @@ const lists = safeInsights.lists;
     label: pipelineLabelMap[step.status] || step.label || step.status,
   }));
 
-  const alertCards = [
-    {
-      label: 'Orçamentos urgentes',
-      value: lists.orcUrgentes.length,
-      hint: 'Requerem priorização imediata',
-      tone: 'red',
-      onClick: () => router.push('/orcamentos?urgencia=alta'),
-      icon: AlertTriangle,
-    },
-    {
-      label: 'Sem revisão',
-      value: lists.orcSemRevisao.length,
-      hint: 'Pendentes de validação comercial',
-      tone: 'yellow',
-      onClick: () => router.push('/orcamentos?status_orcamento=orcamento'),
-      icon: CircleDollarSign,
-    },
-    {
-      label: 'Campos incompletos',
-      value: lists.orcIncompletos.length,
-      hint: 'Dados faltantes para fechar proposta',
-      tone: 'neutral',
-      onClick: () => router.push('/orcamentos?incompleto=1'),
-      icon: ClipboardList,
-    },
-  ];
 
   const origemData = (charts.origemConversao || []).map((o) => ({
     ...o,
     rotulo: rotuloOrigem(o.origem),
     texto: `${o.leads} · ${fmtPercent(o.conversao, 0)} fecham`,
   }));
-  const totalUrgencia = (charts.leadsPorUrgencia || []).reduce((a, u) => a + u.total, 0);
-  const urgenciaData = totalUrgencia > 0
-    ? charts.leadsPorUrgencia.map((u) => ({
-      ...u,
-      nome: URGENCIA_LABELS[u.urgencia] || u.urgencia,
-      cor: CORES_URGENCIA[u.urgencia] || '#77756f',
-      pct: (u.total / totalUrgencia) * 100,
-    }))
-    : [];
-  const servicosData = (charts.servicosMaisPedidos || []).map((x) => ({ ...x, rotulo: encurtar(x.servico) }));
   const receitaData = (charts.receitaPorServico || [])
     .filter((x) => x.valor > 0)
     .map((x) => ({ ...x, rotulo: encurtar(x.servico), texto: compactoBRL(x.valor) }));
@@ -389,9 +356,9 @@ const lists = safeInsights.lists;
     <div className="dashboard-shell animate-fade-in">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="page-title">Dashboard</h1>
+          <h1 className="page-title">Início</h1>
           <p className="page-subtitle">
-            {lastRefreshLabel ? `Atualizado às ${lastRefreshLabel}` : 'Carregando dados...'}
+            {hojeTexto}{lastRefreshLabel ? ` · atualizado às ${lastRefreshLabel}` : ''}
           </p>
         </div>
         <EduTooltip {...UPDATE_TOOLTIP} className="w-auto" panelClassName="left-auto right-0 translate-x-0">
@@ -408,106 +375,50 @@ const lists = safeInsights.lists;
         </p>
       )}
 
-      <HojePanel atualizarEm={lastRefreshLabel} />
+      <HojePanel atualizarEm={lastRefreshLabel} extras={extrasHoje} />
 
       <section className="dashboard-section">
-        <SectionHeader
-          eyebrow="Camada estratégica"
-          title="KPIs principais"
-        />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {kpisPrincipais.map((card) => (
+        <SectionHeader title="Números do mês" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+          {kpisVendas.map((card) => (
             <EduTooltip key={card.id} className="w-full h-full" {...KPI_TOOLTIPS[card.id]}>
               <MetricCard {...card} />
             </EduTooltip>
           ))}
+          <CartoesDinheiro atualizarEm={lastRefreshLabel} />
         </div>
       </section>
 
-      <section className="dashboard-section">
-        <SectionHeader
-          eyebrow="Ritmo do time"
-          title="KPIs operacionais"
-        />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {kpisOperacionais.map((card) => (
-            <EduTooltip key={card.id} className="w-full h-full" {...KPI_TOOLTIPS[card.id]}>
-              <MetricCard {...card} />
-            </EduTooltip>
-          ))}
-        </div>
-      </section>
-
-      <section className="grid grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,2.2fr)_minmax(320px,1fr)]">
+      <section>
         <div className="dashboard-panel">
           <div className="dashboard-panel-title-wrap">
             <div className="dashboard-panel-icon">
               <Workflow size={14} className="text-hagav-gold" />
             </div>
             <div>
-              <h3 className="dashboard-panel-title">Funil real</h3>
-              <p className="dashboard-panel-description">Distribuição atual dos leads por etapa comercial</p>
+              <h3 className="dashboard-panel-title">Funil de vendas agora</h3>
+              <p className="dashboard-panel-description">Quantos negócios estão em cada etapa. Clique para abrir o funil.</p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             {pipelineSteps.map((step) => (
               <EduTooltip key={step.status} {...PIPELINE_TOOLTIPS[step.status]}>
-                <div className="dashboard-step-card">
+                <button type="button" onClick={() => router.push('/pipeline')} className="dashboard-step-card w-full text-left">
                   <p className="dashboard-step-label">{step.label}</p>
                   <p className="dashboard-step-value">{step.total}</p>
-                  <p className="dashboard-step-meta">Leads nesta etapa</p>
-                </div>
+                  <p className="dashboard-step-meta">{step.total === 1 ? 'negócio' : 'negócios'}</p>
+                </button>
               </EduTooltip>
             ))}
           </div>
         </div>
 
-        <div className="dashboard-panel">
-          <div className="dashboard-panel-title-wrap">
-            <div className="dashboard-panel-icon">
-              <AlertTriangle size={14} className="text-hagav-gold" />
-            </div>
-            <div>
-              <h3 className="dashboard-panel-title">Alertas operacionais</h3>
-              <p className="dashboard-panel-description">Pontos que exigem ação imediata do time</p>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 2xl:grid-cols-1">
-            {alertCards.map((item) => {
-              const toneClass = item.tone === 'red'
-                ? 'dashboard-alert-card-red'
-                : item.tone === 'yellow'
-                  ? 'dashboard-alert-card-yellow'
-                  : 'dashboard-alert-card-neutral';
-              const Icon = item.icon;
-
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={item.onClick}
-                  className={`dashboard-alert-card ${toneClass}`}
-                >
-                  <div className="dashboard-alert-head">
-                    <p className="dashboard-alert-label">{item.label}</p>
-                    <Icon size={13} className="opacity-80" />
-                  </div>
-                  <p className="dashboard-alert-value">{item.value}</p>
-                  <p className="dashboard-alert-hint">{item.hint}</p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
       </section>
 
       <RecentLeads entries={lists.ultimasEntradas || []} />
 
       <section className="dashboard-section">
-        <SectionHeader
-          eyebrow="Leitura visual"
-          title="Blocos gráficos"
-        />
+        <SectionHeader title="De onde vêm as vendas" />
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <ChartCard
@@ -525,54 +436,6 @@ const lists = safeInsights.lists;
                 <Tooltip cursor={CURSOR} contentStyle={TOOLTIP_STYLE} formatter={(v, _n, item) => [`${v} leads · ${item.payload.fechados} fecharam`, item.payload.rotulo]} labelFormatter={() => ''} />
                 <Bar dataKey="leads" fill={COR_BARRA} radius={[0, 4, 4, 0]} maxBarSize={22}>
                   <LabelList dataKey="texto" content={RotuloBarra} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </ChartCard>
-
-          <ChartCard
-            title="Leads por urgência"
-            icon={Siren}
-            tooltip={CHART_TOOLTIPS.leads_urgencia}
-            description="Distribuição dos leads por prioridade de atendimento"
-            empty={urgenciaData.length === 0}
-            loading={loading}
-          >
-            <div className="space-y-3 py-2">
-              {urgenciaData.map((u) => (
-                <div key={u.urgencia}>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-2 text-hagav-light">
-                      <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: u.cor }} />
-                      {u.nome}
-                    </span>
-                    <span className="text-hagav-white font-medium">{u.total} {u.total === 1 ? 'lead' : 'leads'} · {fmtPercent(u.pct, 0)}</span>
-                  </div>
-                  <div className="mt-1.5 h-2.5 w-full rounded-full bg-hagav-surface overflow-hidden">
-                    <div className="h-full rounded-full" style={{ width: `${u.pct}%`, background: u.cor }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </ChartCard>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <ChartCard
-            title="Serviços mais pedidos"
-            icon={Filter}
-            tooltip={CHART_TOOLTIPS.servicos_pedidos}
-            description="Serviços com maior volume de demanda no período"
-            empty={servicosData.length === 0}
-            loading={loading}
-          >
-            <ResponsiveContainer width="100%" height={alturaBarras(servicosData.length)}>
-              <BarChart data={servicosData} layout="vertical" margin={{ top: 4, right: 48, left: 4, bottom: 4 }}>
-                <XAxis type="number" hide allowDecimals={false} />
-                <YAxis type="category" dataKey="rotulo" width={176} tick={EIXO_CATEGORIA} axisLine={false} tickLine={false} />
-                <Tooltip cursor={CURSOR} contentStyle={TOOLTIP_STYLE} formatter={(v, _n, item) => [`${v} pedido(s)`, item.payload.servico]} labelFormatter={() => ''} />
-                <Bar dataKey="total" fill={COR_BARRA} radius={[0, 4, 4, 0]} maxBarSize={22}>
-                  <LabelList dataKey="total" content={RotuloBarra} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>

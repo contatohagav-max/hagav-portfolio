@@ -2,14 +2,14 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Search, RefreshCw, Users, Flame, Clock3, Target, UserPlus } from 'lucide-react';
+import { Search, RefreshCw, Users, Flame, Clock3, Target, UserPlus, SlidersHorizontal } from 'lucide-react';
 import LeadsTable from '@/components/leads/LeadsTable';
 import LeadDrawer from '@/components/leads/LeadDrawer';
 import NewLeadDrawer from '@/components/leads/NewLeadDrawer';
 import EmptyState from '@/components/ui/EmptyState';
 import EduTooltip from '@/components/ui/EduTooltip';
 import { fetchLeads } from '@/lib/supabase';
-import { LEAD_STATUS_LABELS } from '@/lib/utils';
+import { LEAD_STATUS_LABELS, rotuloOrigem } from '@/lib/utils';
 
 const FLUXOS = ['', 'DU', 'DR', 'WhatsApp', 'Contato'];
 const LEAD_ACTIVE_STATUSES = ['novo', 'contatado', 'qualificado'];
@@ -36,12 +36,22 @@ export default function LeadsPage() {
   const [showDescartados, setShowDescartados] = useState(searchParams.get('descartados') === '1');
 
   const [search, setSearch] = useState(searchParams.get('search') || '');
+  const [maisFiltros, setMaisFiltros] = useState(() => ['origem', 'fluxo', 'urgencia', 'prioridade', 'temperatura'].some((k) => searchParams.get(k)));
   const [status, setStatus] = useState(searchParams.get('status') || '');
   const [origem, setOrigem] = useState(searchParams.get('origem') || '');
   const [fluxo, setFluxo] = useState(searchParams.get('fluxo') || '');
   const [urgencia, setUrgencia] = useState(searchParams.get('urgencia') || '');
   const [prioridade, setPrioridade] = useState(searchParams.get('prioridade') || '');
   const [temperatura, setTemperatura] = useState(searchParams.get('temperatura') || '');
+  // Filtros menos usados ficam recolhidos; abrem sozinhos se vierem pelo link (ex.: do Inicio)
+  const filtrosAvancadosAtivos = [origem, fluxo, urgencia, prioridade, temperatura].filter(Boolean).length;
+  function limparFiltrosAvancados() {
+    setOrigem('');
+    setFluxo('');
+    setUrgencia('');
+    setPrioridade('');
+    setTemperatura('');
+  }
   const [followupAtrasado, setFollowupAtrasado] = useState(searchParams.get('followup') === '1');
 
   useEffect(() => {
@@ -240,6 +250,33 @@ export default function LeadsPage() {
           ))}
         </select>
 
+        <button
+          type="button"
+          onClick={() => setFollowupAtrasado((prev) => !prev)}
+          disabled={showDescartados}
+          className={`btn-ghost btn-sm ${followupAtrasado ? 'border-hagav-gold/40 text-hagav-gold' : ''}`}
+        >
+          <Clock3 size={12} />
+          Só atrasados
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMaisFiltros((v) => !v)}
+          aria-expanded={maisFiltros}
+          className={`btn-ghost btn-sm ${filtrosAvancadosAtivos ? 'border-hagav-gold/40 text-hagav-gold' : ''}`}
+        >
+          <SlidersHorizontal size={12} />
+          {maisFiltros ? 'Menos filtros' : 'Mais filtros'}
+          {filtrosAvancadosAtivos > 0 && <span className="text-[11px]">({filtrosAvancadosAtivos})</span>}
+        </button>
+        {filtrosAvancadosAtivos > 0 && (
+          <button type="button" onClick={limparFiltrosAvancados} className="btn-ghost btn-sm text-hagav-gray">Limpar</button>
+        )}
+      </div>
+
+      {maisFiltros && (
+        <div className="flex flex-wrap gap-2">
         <select value={fluxo} onChange={(e) => setFluxo(e.target.value)} className="hselect">
           <option value="">Todos os fluxos</option>
           {FLUXOS.filter(Boolean).map((value) => (
@@ -272,21 +309,13 @@ export default function LeadsPage() {
           <select value={origem} onChange={(e) => setOrigem(e.target.value)} className="hselect">
             <option value="">Todas as origens</option>
             {origens.map((value) => (
-              <option key={value} value={value}>{value}</option>
+              <option key={value} value={value}>{rotuloOrigem(value)}</option>
             ))}
           </select>
         )}
 
-        <button
-          type="button"
-          onClick={() => setFollowupAtrasado((prev) => !prev)}
-          disabled={showDescartados}
-          className={`btn-ghost btn-sm ${followupAtrasado ? 'border-hagav-gold/40 text-hagav-gold' : ''}`}
-        >
-          <Clock3 size={12} />
-          Só atrasados
-        </button>
-      </div>
+        </div>
+      )}
 
       {loading ? (
         <div className="flex items-center justify-center py-20">

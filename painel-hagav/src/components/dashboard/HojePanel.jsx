@@ -92,7 +92,7 @@ async function carregarItens(can) {
   return itens.sort((a, b) => PESO[a.nivel] - PESO[b.nivel]);
 }
 
-export default function HojePanel({ atualizarEm }) {
+export default function HojePanel({ atualizarEm, extras = [] }) {
   const { can } = useAuth();
   const [itens, setItens] = useState(null);
 
@@ -102,6 +102,9 @@ export default function HojePanel({ atualizarEm }) {
     return () => { ativo = false; };
   }, [can, atualizarEm]);
 
+  // Itens que o Inicio ja calculou (leads e orcamentos) entram na mesma lista, na ordem de urgencia
+  const todos = itens === null ? null : [...itens, ...extras].sort((a, b) => PESO[a.nivel] - PESO[b.nivel]);
+
   return (
     <section className="dashboard-panel">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -109,21 +112,21 @@ export default function HojePanel({ atualizarEm }) {
           <h2 className="dashboard-panel-title text-base">Para fazer hoje</h2>
           <p className="dashboard-panel-description">O que cada área precisa de vocês agora, do mais urgente para o menos.</p>
         </div>
-        {itens && itens.length > 0 && (
-          <span className="text-xs text-hagav-gray">{itens.length} {itens.length === 1 ? 'item' : 'itens'}</span>
+        {todos && todos.length > 0 && (
+          <span className="text-xs text-hagav-gray">{todos.length} {todos.length === 1 ? 'item' : 'itens'}</span>
         )}
       </div>
 
-      {itens === null ? (
+      {todos === null ? (
         <p className="mt-4 text-sm text-hagav-gray">Conferindo todas as áreas...</p>
-      ) : itens.length === 0 ? (
+      ) : todos.length === 0 ? (
         <div className="mt-4 flex items-center gap-2 text-sm text-hagav-light">
           <CheckCircle2 size={16} className="text-emerald-400" aria-hidden="true" />
           Tudo em dia: nenhuma pendência nas áreas que você acompanha.
         </div>
       ) : (
         <ul className="mt-4 grid grid-cols-1 gap-2 lg:grid-cols-2">
-          {itens.slice(0, 10).map((item) => {
+          {todos.slice(0, 12).map((item) => {
             const nivel = NIVEIS[item.nivel] || NIVEIS.info;
             const Icone = item.icone || nivel.icone;
             const NivelIcone = nivel.icone;

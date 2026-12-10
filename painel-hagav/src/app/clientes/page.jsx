@@ -17,6 +17,14 @@ import {
 } from 'lucide-react';
 import ContractPreview from '@/components/clientes/ContractPreview';
 import { CartaoCliente, ResumoCliente } from '@/components/clientes/CartaoCliente';
+import {
+  AbasCliente,
+  ArquivosCliente,
+  IdentidadeVisual,
+  NotasFiscais,
+  SobreCliente,
+} from '@/components/clientes/FichaCliente';
+import { lerFicha, normalizarLink, pagamentosComNota, salvarSecaoFicha, situacaoFicha } from '@/lib/ficha-cliente';
 import { buscarCep, enderecoDaConsulta, formatarCep, montarEnderecoCompleto, somenteDigitosCep } from '@/lib/cep';
 import { formatarDocumento, situacaoDocumento } from '@/lib/documento';
 import CollapsibleActionBlock from '@/components/ui/CollapsibleActionBlock';
@@ -495,6 +503,12 @@ export default function ClientesPage() {
   const [visao, setVisao] = useState('ativos');
   const [jobsPorCliente, setJobsPorCliente] = useState({});
   const [financeiroPorCliente, setFinanceiroPorCliente] = useState({});
+  const [entradasPorCliente, setEntradasPorCliente] = useState({});
+  // Fichas salvas nesta visita (sobrepoem a copia da lista ate o proximo carregamento).
+  const [fichasSalvas, setFichasSalvas] = useState({});
+  const [abaCliente, setAbaCliente] = useState('resumo');
+  const [salvandoFicha, setSalvandoFicha] = useState(false);
+  const [avisoFicha, setAvisoFicha] = useState('');
 
   const [selected, setSelected] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -562,8 +576,10 @@ export default function ClientesPage() {
         (porJob[job.deal_id] ||= []).push(job);
       });
       const porFin = {};
+      const porEntradas = {};
       (entradas || []).forEach((e) => {
         if (!e.deal_id || e.status === 'cancelado') return;
+        (porEntradas[e.deal_id] ||= []).push(e);
         const alvo = (porFin[e.deal_id] ||= { recebido: 0, aReceber: 0 });
         const pago = e.status === 'pago' ? Number(e.valor_pago || e.valor || 0) : Number(e.valor_pago || 0);
         alvo.recebido += pago;
@@ -571,6 +587,7 @@ export default function ClientesPage() {
       });
       setJobsPorCliente(porJob);
       setFinanceiroPorCliente(porFin);
+      setEntradasPorCliente(porEntradas);
     });
     return () => { ativo = false; };
   }, []);
@@ -615,6 +632,56 @@ export default function ClientesPage() {
     setProposalContractCollapsed(false);
     setOperationCollapsed(false);
   }, [selected]);
+
+  useEffect(() => {
+    setAbaCliente('resumo');
+    setAvisoFicha('');
+  }, [selected?.id]);
+
+  const fichaDe = useCallback((row) => (row ? fichasSalvas[row.id] || lerFicha(row) : null), [fichasSalvas]);
+  const fichaAtual = useMemo(() => fichaDe(selected), [fichaDe, selected]);
+  const entradasAtual = useMemo(() => (selected ? entradasPorCliente[selected.id] || [] : []), [selected, entradasPorCliente]);
+  const semNotaAtual = useMemo(
+    () => (fichaAtual ? pagamentosComNota(entradasAtual, fichaAtual.notas_fiscais).filter((p) => !p.nota).length : 0),
+    [fichaAtual, entradasAtual],
+  );
+  const arquivosAutomaticos = useMemo(() => {
+    if (!selected) return [];
+    const itens = [];
+    if (canUseContractPdf(selected)) {
+      itens.push({ id: 'contrato-pdf', nome: 'Contrato (PDF)', url: selected.contrato_link_pdf, origem: 'Gerado no painel' });
+    }
+    (jobsPorCliente[selected.id] || []).forEach((job) => {
+      const pasta = normalizarLink(job.pasta_materiais);
+      if (pasta) itens.push({ id: `job-${job.id}`, nome: `Materiais: ${job.titulo || job.servico || 'demanda'}`, url: pasta, origem: 'Demandas' });
+    });
+    return itens;
+  }, [selected, jobsPorCliente]);
+
+  function trocarAbaCliente(aba) {
+    setAbaCliente(aba);
+    if (aba !== 'contrato') setShowLiveContractPreview(false);
+  }
+
+  async function salvarFicha(secao, valor) {
+    if (!selected?.id) return false;
+    const id = selected.id;
+    setSalvandoFicha(true);
+    setAvisoFicha('');
+    try {
+      const nova = await salvarSecaoFicha(id, secao, valor);
+      setFichasSalvas((prev) => ({ ...prev, [id]: nova }));
+      setAvisoFicha('Salvo na ficha do cliente.');
+      setTimeout(() => setAvisoFicha(''), 2400);
+      return true;
+    } catch (err) {
+      console.error('[Clientes][Ficha]', err);
+      setAvisoFicha('Não foi possível salvar. Confira a conexão e tente de novo.');
+      return false;
+    } finally {
+      setSalvandoFicha(false);
+    }
+  }
 
   useEffect(() => {
     if (!selected?.id) return;
@@ -1194,7 +1261,7 @@ export default function ClientesPage() {
               : `${totalAtivos} ${totalAtivos === 1 ? 'cliente ativo' : 'clientes ativos'} · ${fmtBRL(metrics.receitaAtiva)} em contratos vigentes`}
           </p>
         </div>
-        <EduTooltip {...UPDATE_TOOLTIP} className="w-auto" panelClassName="left-auto right-0 translate-x-0">
+        <EduTooltip {...UPDATE_TOOLTIP} side="bottom" className="w-auto" panelClassName="left-auto right-0 translate-x-0">
           <button onClick={load} disabled={loading} className="btn-ghost btn-sm" aria-label="Atualizar">
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
           </button>
@@ -1261,6 +1328,7 @@ export default function ClientesPage() {
               arquivado={isUiArchived(row)}
               badge={<BadgeContrato status={resolveDisplayStatusContrato(row)} />}
               demandasAbertas={(jobsPorCliente[row.id] || []).filter((j) => !['entregue', 'arquivado'].includes(j.status)).length}
+              cores={fichaDe(row)?.idv.cores || []}
               onAbrir={() => setSelected(cloneSelectedRow(row))}
             />
           ))}
@@ -1285,19 +1353,50 @@ export default function ClientesPage() {
         {selected && (
           <div
             className={
-              showLiveContractPreview
+              showLiveContractPreview && abaCliente === 'contrato'
                 ? 'grid gap-4 max-h-[min(72vh,940px)] grid-rows-[minmax(0,1.15fr)_minmax(0,0.85fr)] xl:grid-cols-[minmax(0,1.06fr)_minmax(340px,0.94fr)] xl:grid-rows-1'
                 : 'space-y-3'
             }
           >
-            <div className={showLiveContractPreview ? 'min-h-0 overflow-y-auto pr-1 space-y-3' : 'space-y-3'}>
-              <ResumoCliente
-                row={selected}
-                email={emailCliente}
-                badge={<BadgeContrato status={resolveDisplayStatusContrato(selected)} />}
-                demandas={jobsPorCliente[selected.id] || []}
-                financeiro={financeiroPorCliente[selected.id]}
-              />
+            <div className={showLiveContractPreview && abaCliente === 'contrato' ? 'min-h-0 overflow-y-auto pr-1 space-y-3' : 'space-y-3'}>
+              <AbasCliente aba={abaCliente} onAba={trocarAbaCliente} avisos={{ notas: semNotaAtual || null }} />
+
+              {(feedback || avisoFicha) && (
+                <p role="status" className="text-xs text-hagav-light bg-hagav-surface border border-hagav-border rounded-lg px-3 py-2">
+                  {avisoFicha || feedback}
+                </p>
+              )}
+
+              {abaCliente === 'resumo' && (
+                <>
+                  <ResumoCliente
+                    row={selected}
+                    email={emailCliente}
+                    badge={<BadgeContrato status={resolveDisplayStatusContrato(selected)} />}
+                    demandas={jobsPorCliente[selected.id] || []}
+                    financeiro={financeiroPorCliente[selected.id]}
+                    situacao={situacaoFicha(fichaAtual)}
+                    semNota={semNotaAtual}
+                    onAba={trocarAbaCliente}
+                  />
+                  <SobreCliente ficha={fichaAtual} salvando={salvandoFicha} onSalvar={salvarFicha} />
+                </>
+              )}
+
+              {abaCliente === 'idv' && (
+                <IdentidadeVisual ficha={fichaAtual} salvando={salvandoFicha} onSalvar={salvarFicha} />
+              )}
+
+              {abaCliente === 'notas' && (
+                <NotasFiscais ficha={fichaAtual} entradas={entradasAtual} salvando={salvandoFicha} onSalvar={salvarFicha} />
+              )}
+
+              {abaCliente === 'arquivos' && (
+                <ArquivosCliente ficha={fichaAtual} automaticos={arquivosAutomaticos} salvando={salvandoFicha} onSalvar={salvarFicha} />
+              )}
+
+              {abaCliente === 'contrato' && (
+              <>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-xs text-hagav-gold uppercase tracking-wider">Contrato comercial</p>
@@ -1424,12 +1523,6 @@ export default function ClientesPage() {
                 </div>
               </div>
 
-              {feedback && (
-                <p className="text-xs text-hagav-light bg-hagav-surface border border-hagav-border rounded-lg px-3 py-2">
-                  {feedback}
-                </p>
-              )}
-
               <CollapsibleActionBlock
                 title="Proposta e contrato"
                 description="Envie a proposta e avance a conversa com o cliente."
@@ -1504,9 +1597,11 @@ export default function ClientesPage() {
                   <Undo2 size={12} /> Reabrir negociação
                 </button>
               </CollapsibleActionBlock>
+              </>
+              )}
             </div>
 
-            {showLiveContractPreview && (
+            {showLiveContractPreview && abaCliente === 'contrato' && (
               <div className="min-h-0 overflow-y-auto pl-0 pr-1 space-y-2 xl:pl-1">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs text-hagav-gray uppercase tracking-wider">Preview do contrato</p>

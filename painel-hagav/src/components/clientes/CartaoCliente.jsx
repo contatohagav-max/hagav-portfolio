@@ -1,6 +1,7 @@
 'use client';
 
-import { ClipboardList, Mail, MessageCircle } from 'lucide-react';
+import { ClipboardList, FolderOpen, Mail, MessageCircle, Palette, Receipt } from 'lucide-react';
+import { FaixaCores } from '@/components/clientes/FichaCliente';
 import { classNames, fmtBRL, fmtDate, fmtTelefone, whatsappLink } from '@/lib/utils';
 
 function iniciais(nome) {
@@ -17,7 +18,7 @@ function textoPrazo(row) {
 }
 
 /** Cartao de um cliente na grade. Clique abre o pop-up com tudo dele. */
-export function CartaoCliente({ row, badge, demandasAbertas = 0, arquivado = false, onAbrir }) {
+export function CartaoCliente({ row, badge, demandasAbertas = 0, arquivado = false, cores = [], onAbrir }) {
   const dias = row?.dias_para_vencimento;
   const alerta = Number.isFinite(dias) && dias <= 15;
   return (
@@ -50,15 +51,18 @@ export function CartaoCliente({ row, badge, demandasAbertas = 0, arquivado = fal
           </span>
         )}
       </div>
-      <p className={classNames('text-[11px]', alerta ? 'text-amber-300' : 'text-hagav-gray')}>
-        {arquivado ? 'Arquivado' : textoPrazo(row)}
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <p className={classNames('text-[11px]', alerta ? 'text-amber-300' : 'text-hagav-gray')}>
+          {arquivado ? 'Arquivado' : textoPrazo(row)}
+        </p>
+        <FaixaCores cores={cores} />
+      </div>
     </button>
   );
 }
 
 /** Topo do pop-up: o essencial do cliente antes do contrato. */
-export function ResumoCliente({ row, badge, email: emailContrato, demandas = [], financeiro }) {
+export function ResumoCliente({ row, badge, email: emailContrato, demandas = [], financeiro, situacao, semNota = 0, onAba }) {
   const abertas = demandas.filter((d) => !['entregue', 'arquivado'].includes(d.status));
   const email = emailContrato || row?.email;
   return (
@@ -100,7 +104,30 @@ export function ResumoCliente({ row, badge, email: emailContrato, demandas = [],
           </a>
         )}
       </div>
-      <p className="text-[11px] text-hagav-gray">Em breve aqui: identidade visual, notas fiscais e arquivos do cliente.</p>
+      {situacao && onAba && (
+        <div className="flex flex-wrap gap-2 border-t border-hagav-border pt-3">
+          <button
+            type="button"
+            onClick={() => onAba('idv')}
+            className={classNames('btn-ghost btn-sm', !situacao.idvPreenchida && 'text-amber-200')}
+          >
+            <Palette size={12} /> {situacao.idvPreenchida ? 'Identidade visual' : 'Falta a identidade visual'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onAba('notas')}
+            className={classNames('btn-ghost btn-sm', semNota > 0 && 'text-amber-200')}
+          >
+            <Receipt size={12} />
+            {semNota > 0
+              ? `${semNota} ${semNota === 1 ? 'pagamento sem nota' : 'pagamentos sem nota'}`
+              : `${situacao.notas} ${situacao.notas === 1 ? 'nota fiscal' : 'notas fiscais'}`}
+          </button>
+          <button type="button" onClick={() => onAba('arquivos')} className="btn-ghost btn-sm">
+            <FolderOpen size={12} /> {situacao.arquivos ? `${situacao.arquivos} ${situacao.arquivos === 1 ? 'link' : 'links'}` : 'Arquivos'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

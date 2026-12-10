@@ -445,3 +445,45 @@ export async function registerReply(prospect, { texto, classificacao, canal } = 
   if (tipo.key === 'nao_agora') patch.proximo_contato_em = new Date(Date.now() + 60 * DIA_MS).toISOString();
   return updateProspect(prospect.id, patch);
 }
+
+// Chat do robo de prospeccao: recados da equipe e mensagens do robo (rodadas a cada 3 horas).
+export const TIPOS_CONVERSA_ROBO = ['prospeccao', 'chat_prospeccao'];
+export const HORARIOS_ROBO = [8, 11, 14, 17, 20, 23]; // horario da Bahia; igual a tarefa agendada
+
+export async function fetchConversaRobo({ limit = 60 } = {}) {
+  const client = getSupabase();
+  if (!client) return [];
+  const { data, error } = await client
+    .from('automation_runs')
+    .select('id, tipo, status, iniciado_em, resumo, metricas, erro')
+    .in('tipo', TIPOS_CONVERSA_ROBO)
+    .order('iniciado_em', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return (data || []).filter((r) => r.resumo || r.erro).reverse();
+}
+
+export async function enviarRecadoRobo(texto) {
+  const response = await fetch('/api/prospeccao-chat', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ texto }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.ok) {
+    const erro = new Error(data.message || (response.status === 401 || response.status === 403
+      ? 'Sua sessão expirou. Entre de novo no painel.'
+      : 'Não consegui enviar agora. Tente de novo.'));
+    erro.status = response.status;
+    throw erro;
+  }
+  return data;
+}
+
+// Proxima rodada do robo, no horario da Bahia (UTC-3, sem horario de verao).
+export function proximaRodadaRobo(agora = new Date()) {
+  const horaBahia = (agora.getUTCHours() + 21) % 24 + agora.getUTCMinutes() / 60;
+  const proxima = HORARIOS_ROBO.find((h) => h > horaBahia) ?? HORARIOS_ROBO[0];
+  return `${String(proxima).padStart(2, '0')}h`;
+}

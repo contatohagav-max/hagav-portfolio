@@ -4,14 +4,11 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  Calculator,
-  Clapperboard,
+  ClipboardList,
   FileText,
   Handshake,
-  Kanban,
   Landmark,
   LayoutDashboard,
-  PiggyBank,
   Radar,
   Settings,
   UserPlus,
@@ -22,7 +19,7 @@ import { classNames } from '@/lib/utils';
 import { roleLabel } from '@/lib/auth';
 import { fetchDrafts, fetchQuerConversarCount } from '@/lib/prospeccao-repository';
 
-// Menu por area: o caminho de um cliente na HAGAV (achar -> vender -> entregar -> receber).
+// Menu enxuto: achar clientes -> vender -> atender -> dinheiro.
 const GRUPOS = [
   {
     titulo: null,
@@ -33,30 +30,27 @@ const GRUPOS = [
   {
     titulo: 'Vendas',
     itens: [
-      { href: '/prospeccao', label: 'Prospecção', icon: Radar, permission: 'readProspeccao', dica: 'Quem a automação encontrou, abordou e quem respondeu' },
-      { href: '/leads', label: 'Leads', icon: UserPlus, permission: 'readLeads', dica: 'Contatos novos para qualificar' },
+      { href: '/prospeccao', label: 'Prospecção', icon: Radar, permission: 'readProspeccao', dica: 'Pessoas que o robô encontrou, mensagens para aprovar e quem respondeu' },
+      { href: '/leads', label: 'Leads', icon: UserPlus, permission: 'readLeads', dica: 'Contatos que chegaram pelo site, anúncios e indicações' },
       { href: '/orcamentos', label: 'Orçamentos', icon: FileText, permission: 'readOrcamentos', dica: 'Propostas: preço, envio e fechamento' },
-      { href: '/pipeline', label: 'Funil de vendas', icon: Kanban, permission: 'readPipeline', dica: 'Todos os negócios por etapa, arrastando os cartões' },
     ],
   },
   {
-    titulo: 'Entrega',
+    titulo: 'Clientes',
     itens: [
-      { href: '/clientes', label: 'Clientes', icon: Handshake, permission: 'readClientes', dica: 'Contratos, vigência e renovação' },
-      { href: '/producao', label: 'Produção', icon: Clapperboard, permission: 'readProducao', dica: 'Demandas em edição, prazos e entregas' },
+      { href: '/clientes', label: 'Clientes', icon: Handshake, permission: 'readClientes', dica: 'Clientes ativos: tudo de cada um num pop-up' },
+      { href: '/producao', label: 'Demandas', icon: ClipboardList, permission: 'readProducao', dica: 'O que cada cliente pediu e em que etapa está' },
     ],
   },
   {
     titulo: 'Dinheiro',
     itens: [
-      { href: '/financeiro', label: 'Financeiro', icon: Landmark, permission: 'readFinanceiro', dica: 'Entradas, contas a pagar e a receber' },
-      { href: '/contabilidade', label: 'Contabilidade', icon: Calculator, permission: 'readFinanceiro', dica: 'Para onde vai o dinheiro, saúde da empresa e limite do MEI' },
-      { href: '/metas', label: 'Metas e reservas', icon: PiggyBank, permission: 'readFinanceiro', dica: 'Reservas, equipamentos e quanto guardar por semana' },
+      { href: '/financeiro', label: 'Financeiro', icon: Landmark, permission: 'readFinanceiro', dica: 'Quanto entrou, saiu e sobrou, contas e meta do mês' },
     ],
   },
 ];
 
-const AJUSTES = { href: '/configuracoes', label: 'Configurações', icon: Settings, permission: 'manageSettings', dica: 'Preços, margens e pesos do score' };
+const AJUSTES = { href: '/configuracoes', label: 'Configurações', permission: 'manageSettings' };
 
 function ItemMenu({ item, ativo, badge, onClose }) {
   const Icon = item.icon;
@@ -99,6 +93,7 @@ export default function Sidebar({ open, onClose }) {
 
   const ativo = (href) => pathname === href || (href !== '/' && pathname.startsWith(href));
   const permitido = (item) => (item.permission ? can(item.permission) : true);
+  const ajustesAtivo = ativo(AJUSTES.href);
 
   return (
     <aside className={classNames(
@@ -142,9 +137,23 @@ export default function Sidebar({ open, onClose }) {
         })}
       </nav>
 
-      <div className="px-3 py-3 border-t border-hagav-border space-y-2">
-        {permitido(AJUSTES) && <ItemMenu item={AJUSTES} ativo={ativo(AJUSTES.href)} badge={0} onClose={onClose} />}
-        <p className="px-3.5 text-[10px] text-hagav-gray/60">HAGAV Studio · acesso {roleLabel(actor?.role || 'viewer').toLowerCase()}</p>
+      <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-hagav-border">
+        <p className="text-[10px] text-hagav-gray/60 truncate">HAGAV Studio · acesso {roleLabel(actor?.role || 'viewer').toLowerCase()}</p>
+        {permitido(AJUSTES) && (
+          <Link
+            href={AJUSTES.href}
+            onClick={onClose}
+            title="Configurações: preços, margens e pesos"
+            aria-label="Configurações"
+            aria-current={ajustesAtivo ? 'page' : undefined}
+            className={classNames(
+              'shrink-0 p-1.5 rounded-lg transition-colors',
+              ajustesAtivo ? 'text-hagav-gold bg-hagav-gold/10' : 'text-hagav-gray hover:text-hagav-white hover:bg-hagav-muted/30',
+            )}
+          >
+            <Settings size={15} aria-hidden="true" />
+          </Link>
+        )}
       </div>
     </aside>
   );

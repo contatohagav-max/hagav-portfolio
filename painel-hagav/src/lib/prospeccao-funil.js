@@ -5,13 +5,53 @@ import { calcularChance } from '@/lib/prospeccao-chance';
 
 export const FONTES_FUNIL = [
   { key: 'meta_ads', label: 'Anúncios da Meta', color: '#d95926', match: /meta|facebook|ads_library|anuncio/ },
-  { key: 'vagas', label: 'Vagas de editor', color: '#199e70', match: /workana|99freela|vaga|linkedin|freela/ },
+  { key: 'vagas', label: 'Quem procura editor', color: '#199e70', match: /workana|99freela|vaga|linkedin|freela|threads/ },
   { key: 'instagram', label: 'Instagram', color: '#c98500', match: /instagram/ },
   { key: 'marketplaces', label: 'Hotmart, Kiwify, Eduzz', color: '#d55181', match: /hotmart|kiwify|eduzz|monetizze|marketplace/ },
   { key: 'agencias', label: 'Agências e coprodutores', color: '#0ca30c', match: /agencia|coprodu/ },
   { key: 'google', label: 'Google e sites', color: '#9085e9', match: /google|site|web|busca/ },
   { key: 'outros', label: 'Outras fontes', color: '#77756f', match: null },
 ];
+
+// Nome legivel de cada fonte (o robo grava a chave em prospects.fonte).
+const ROTULOS_FONTE = {
+  meta_ads: 'Biblioteca de anúncios da Meta',
+  ads_library: 'Biblioteca de anúncios da Meta',
+  threads: 'Threads',
+  linkedin: 'LinkedIn',
+  workana: 'Workana',
+  '99freelas': '99Freelas',
+  instagram: 'Instagram',
+  google: 'Pesquisa no Google',
+  youtube: 'YouTube',
+  hotmart: 'Hotmart',
+  kiwify: 'Kiwify',
+  eduzz: 'Eduzz',
+  indicacao: 'Indicação',
+  site: 'Site',
+  teste_interno: 'Teste interno',
+  outro: 'Outra fonte',
+};
+const FONTE_POR_ENDERECO = [
+  [/facebook\.com\/ads\/library/i, 'meta_ads'],
+  [/threads\.(net|com)/i, 'threads'],
+  [/linkedin\.com/i, 'linkedin'],
+  [/workana\.com/i, 'workana'],
+  [/99freelas\.com/i, '99freelas'],
+  [/instagram\.com/i, 'instagram'],
+];
+
+export function chaveFonte(fonte, url) {
+  const bruta = String(fonte || '').trim().toLowerCase();
+  if (bruta && ROTULOS_FONTE[bruta]) return bruta;
+  const pelaUrl = FONTE_POR_ENDERECO.find(([re]) => re.test(String(url || '')));
+  return pelaUrl ? pelaUrl[1] : (bruta || 'outro');
+}
+
+export function rotuloFonte(fonte, url) {
+  const chave = chaveFonte(fonte, url);
+  return ROTULOS_FONTE[chave] || fonte || 'Outra fonte';
+}
 
 export const ETAPAS_FUNIL = [
   { key: 'encontrados', label: 'Encontrados' },

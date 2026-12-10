@@ -61,7 +61,7 @@ async function carregarItens(can) {
           icone: ehMei ? Landmark : (/receb/i.test(a.titulo) ? Receipt : CalendarClock),
           titulo: a.titulo,
           detalhe: a.detalhe,
-          href: ehMei ? '/contabilidade' : '/financeiro',
+          href: '/financeiro',
         });
       });
     }));
@@ -84,7 +84,7 @@ async function carregarItens(can) {
         const prazo = new Date(j.prazo_em).getTime();
         return Number.isFinite(prazo) && prazo < Date.now();
       });
-      if (atrasadas.length) itens.push({ nivel: 'critico', icone: Clapperboard, titulo: `${atrasadas.length} ${atrasadas.length === 1 ? 'entrega atrasada' : 'entregas atrasadas'} na produção`, detalhe: atrasadas.slice(0, 3).map((j) => j.cliente_nome || j.titulo || 'Demanda').join(', '), href: '/producao' });
+      if (atrasadas.length) itens.push({ nivel: 'critico', icone: Clapperboard, titulo: `${atrasadas.length} ${atrasadas.length === 1 ? 'entrega atrasada' : 'entregas atrasadas'} nas demandas`, detalhe: atrasadas.slice(0, 3).map((j) => j.cliente_nome || j.titulo || 'Demanda').join(', '), href: '/producao' });
     }));
   }
 

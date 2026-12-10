@@ -305,9 +305,9 @@ const lists = safeInsights.lists;
   const metricCards = [
     { id: 'leads_mes', label: 'Leads no mês', value: m.leadsMes, icon: Users, onClick: () => router.push('/leads'), title: 'Abrir tela de leads' },
     { id: 'orcamentos_aberto', label: 'Orçamentos em aberto', value: fmtBRL(m.orcamentosAbertos), icon: Wallet, onClick: () => router.push('/orcamentos?abertos=1'), title: 'Abrir orçamentos em aberto' },
-    { id: 'receita_fechada_mes', label: 'Receita fechada no mês', value: fmtBRL(m.receitaFechadaMes), icon: CircleDollarSign, onClick: () => router.push('/pipeline'), title: 'Abrir pipeline e revisar fechamentos' },
+    { id: 'receita_fechada_mes', label: 'Receita fechada no mês', value: fmtBRL(m.receitaFechadaMes), icon: CircleDollarSign, onClick: () => router.push('/orcamentos'), title: 'Abrir orçamentos e revisar fechamentos' },
     { id: 'ticket_medio', label: 'Ticket médio', value: fmtBRL(m.ticketMedio), icon: BadgeDollarSign, onClick: () => router.push('/orcamentos'), title: 'Abrir tela de orçamentos' },
-    { id: 'taxa_conversao', label: 'Taxa de conversão', value: fmtPercent(m.taxaConversao), icon: Percent, onClick: () => router.push('/pipeline'), title: 'Abrir pipeline' },
+    { id: 'taxa_conversao', label: 'Taxa de conversão', value: fmtPercent(m.taxaConversao), icon: Percent, onClick: () => router.push('/orcamentos'), title: 'Abrir orçamentos' },
     { id: 'leads_urgentes', label: 'Leads urgentes', value: m.leadsUrgentes, icon: Siren, onClick: () => router.push('/leads?urgencia=alta'), title: 'Filtrar leads urgentes' },
     { id: 'followup_atrasado', label: 'Follow-up atrasado', value: m.followupAtrasado, icon: Clock3, onClick: () => router.push('/leads?followup=1'), title: 'Filtrar follow-up atrasado' },
     { id: 'tempo_resposta_medio', label: 'Tempo médio de resposta', value: fmtHours(m.tempoMedioResposta), icon: Timer, onClick: () => router.push('/leads'), title: 'Abrir leads e revisar tempos de resposta' },
@@ -337,6 +337,12 @@ const lists = safeInsights.lists;
     { status: 'fechado', total: 0 },
     { status: 'perdido', total: 0 },
   ];
+  // Cada etapa abre a tela onde aquelas pessoas estao.
+  const destinoEtapa = (status) => {
+    if (['novo', 'contatado', 'qualificado'].includes(status)) return `/leads?status=${status}`;
+    if (status === 'fechado') return '/clientes';
+    return '/orcamentos';
+  };
   const pipelineSteps = (charts.funilPipeline?.length ? charts.funilPipeline : pipelineFallback).map((step) => ({
     ...step,
     label: pipelineLabelMap[step.status] || step.label || step.status,
@@ -397,13 +403,13 @@ const lists = safeInsights.lists;
             </div>
             <div>
               <h3 className="dashboard-panel-title">Funil de vendas agora</h3>
-              <p className="dashboard-panel-description">Quantos negócios estão em cada etapa. Clique para abrir o funil.</p>
+              <p className="dashboard-panel-description">Quantos negócios estão em cada etapa. Clique para ver quem está lá.</p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             {pipelineSteps.map((step) => (
               <EduTooltip key={step.status} {...PIPELINE_TOOLTIPS[step.status]}>
-                <button type="button" onClick={() => router.push('/pipeline')} className="dashboard-step-card w-full text-left">
+                <button type="button" onClick={() => router.push(destinoEtapa(step.status))} className="dashboard-step-card w-full text-left">
                   <p className="dashboard-step-label">{step.label}</p>
                   <p className="dashboard-step-value">{step.total}</p>
                   <p className="dashboard-step-meta">{step.total === 1 ? 'negócio' : 'negócios'}</p>

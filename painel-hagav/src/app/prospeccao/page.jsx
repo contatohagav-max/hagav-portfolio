@@ -8,6 +8,7 @@ import {
   ArrowUpRight,
   Ban,
   Bell,
+  Bot,
   CheckCheck,
   ExternalLink,
   GitBranch,
@@ -31,6 +32,9 @@ import EncanamentoView from '@/components/prospeccao/EncanamentoView';
 import RadarView from '@/components/prospeccao/RadarView';
 import { ChanceBadge, FatoresChance, QuadranteTag } from '@/components/prospeccao/ChanceBadge';
 import PerfilPreview from '@/components/prospeccao/PerfilPreview';
+import ComoAchei from '@/components/prospeccao/ComoAchei';
+import ChatRobo from '@/components/prospeccao/ChatRobo';
+import { FONTES_FUNIL } from '@/lib/prospeccao-funil';
 import { calcularChance, ordenarPorChance } from '@/lib/prospeccao-chance';
 import { useAuth } from '@/context/AuthContext';
 import { classNames, fmtDateTime, fmtPercent, fmtRelative } from '@/lib/utils';
@@ -271,7 +275,6 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated, r
     }, 'Lead criado no CRM. Ele já aparece em Leads como qualificado.');
   };
 
-  const sinais = prospect.sinais && typeof prospect.sinais === 'object' ? Object.entries(prospect.sinais) : [];
   const chanceInfo = useMemo(() => calcularChance(prospect), [prospect]);
   const closed = ['convertido', 'descadastrado', 'descartado'].includes(prospect.status);
   const historico = rascunhos.length ? messages.filter((m) => m.status !== 'rascunho') : messages;
@@ -294,12 +297,6 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated, r
               {MOMENTO_LABELS[prospect.momento] || prospect.momento}
             </span>
           )}
-          {prospect.fonte && <span className="text-[11px] text-hagav-gray">Fonte: {prospect.fonte}</span>}
-          {prospect.fonte_url && (
-            <a href={prospect.fonte_url} target="_blank" rel="noreferrer" className="text-[11px] text-hagav-gold inline-flex items-center gap-1">
-              ver origem <ExternalLink size={11} />
-            </a>
-          )}
         </div>
 
         {(prospect.ultima_resposta || prospect.resumo_resposta) && (
@@ -309,6 +306,8 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated, r
             {prospect.ultima_resposta && <p className="text-xs text-hagav-light whitespace-pre-wrap">{prospect.ultima_resposta}</p>}
           </div>
         )}
+
+        <ComoAchei prospect={prospect} />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
@@ -353,19 +352,6 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated, r
           <p className="text-[11px] uppercase tracking-wider text-hagav-gray mb-2">Ver perfil</p>
           <PerfilPreview prospect={prospect} />
         </div>
-
-        {sinais.length > 0 && (
-          <div>
-            <p className="text-[11px] uppercase tracking-wider text-hagav-gray mb-2">Sinais encontrados</p>
-            <div className="flex flex-wrap gap-2">
-              {sinais.map(([key, value]) => (
-                <span key={key} className="text-[11px] px-2 py-1 rounded-lg bg-hagav-surface border border-hagav-border text-hagav-light">
-                  {key.replace(/_/g, ' ')}: {typeof value === 'object' ? JSON.stringify(value) : String(value)}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
 
         <div>
           <p className="text-[11px] uppercase tracking-wider text-hagav-gray mb-2">Histórico de mensagens</p>
@@ -494,7 +480,9 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated, r
   );
 }
 
-function ActivityPanel({ notifications, runs, onMarkAllRead, onOpenProspect, canManage }) {
+function ActivityPanel({ notifications, runs: todasExecucoes, onMarkAllRead, onOpenProspect, canManage }) {
+  // Recados do chat ficam na aba do robo, nao aqui.
+  const runs = todasExecucoes.filter((r) => r.tipo !== 'chat_prospeccao');
   const unread = notifications.filter((n) => !n.lida_em).length;
   return (
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
@@ -567,6 +555,7 @@ export default function ProspeccaoPage() {
   const [drafts, setDrafts] = useState([]);
   const [allProspects, setAllProspects] = useState([]);
   const [search, setSearch] = useState('');
+  const [fonteFiltro, setFonteFiltro] = useState('');
   const [prospects, setProspects] = useState([]);
   const [counts, setCounts] = useState({});
   const [metrics, setMetrics] = useState(null);
@@ -648,10 +637,16 @@ export default function ProspeccaoPage() {
     return t.key === 'fila' ? Math.max(0, total - drafts.filter((d) => d.prospect.status === 'novo').length) : total;
   }, [counts, drafts]);
 
-  const visiveis = useMemo(
-    () => (tab === 'fila' ? prospects.filter((p) => !idsComRascunho.has(p.id)) : prospects),
-    [tab, prospects, idsComRascunho],
-  );
+  const visiveis = useMemo(() => {
+    const base = tab === 'fila' ? prospects.filter((p) => !idsComRascunho.has(p.id)) : prospects;
+    if (!fonteFiltro) return base;
+    const fonte = FONTES_FUNIL.find((f) => f.key === fonteFiltro);
+    const casaAlguma = (texto) => FONTES_FUNIL.some((f) => f.match && f.match.test(texto));
+    return base.filter((p) => {
+      const texto = `${p.fonte || ''} ${p.fonte_url || ''} ${p.perfil || ''}`.toLowerCase();
+      return fonte?.match ? fonte.match.test(texto) : !casaAlguma(texto);
+    });
+  }, [tab, prospects, idsComRascunho, fonteFiltro]);
 
   function abrirAba(aba) {
     setView('lista');
@@ -702,13 +697,14 @@ export default function ProspeccaoPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="page-title">Prospecção</h1>
-          <p className="page-subtitle">O que a automação encontrou, enviou e quem respondeu</p>
+          <p className="page-subtitle">Quem o robô encontrou, o que está para aprovar e quem respondeu</p>
         </div>
         <div className="flex w-full sm:w-auto items-center gap-2">
           <div className="flex flex-1 sm:flex-none rounded-xl border border-hagav-border bg-hagav-surface p-0.5" role="tablist" aria-label="Forma de ver">
             {[
               { key: 'lista', label: 'Lista', curto: 'Lista', icon: Inbox },
-              { key: 'encanamento', label: 'Encanamento', curto: 'Encanamento', icon: GitBranch },
+              { key: 'robo', label: 'Chat do robô', curto: 'Robô', icon: Bot },
+              { key: 'encanamento', label: 'Encanamento', curto: 'Funil', icon: GitBranch },
               { key: 'radar', label: 'Radar de chances', curto: 'Radar', icon: Radar },
             ].map((v) => (
               <button
@@ -758,6 +754,8 @@ export default function ProspeccaoPage() {
         </p>
       )}
 
+      {view === 'robo' && <ChatRobo />}
+
       {view === 'encanamento' && (
         <EncanamentoView prospects={allProspects} idsComRascunho={idsComRascunho} onAbrirAba={abrirAba} />
       )}
@@ -767,6 +765,7 @@ export default function ProspeccaoPage() {
 
       {view === 'lista' && (
       <>
+      <ChatRobo compacto onAbrir={() => setView('robo')} />
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -821,15 +820,21 @@ export default function ProspeccaoPage() {
         />
       ) : (
         <>
-          <div className="relative max-w-md">
-            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-hagav-gray pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Buscar nome, @, email ou nicho..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="hinput w-full pl-8 text-sm"
-            />
+          <div className="flex flex-col sm:flex-row gap-2">
+            <div className="relative flex-1 max-w-md">
+              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-hagav-gray pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Buscar nome, @, email ou nicho..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="hinput w-full pl-8 text-sm"
+              />
+            </div>
+            <select value={fonteFiltro} onChange={(e) => setFonteFiltro(e.target.value)} className="hselect sm:w-60" aria-label="Onde encontrei">
+              <option value="">Todas as fontes</option>
+              {FONTES_FUNIL.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+            </select>
           </div>
 
           {loading ? (

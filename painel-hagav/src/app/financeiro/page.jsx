@@ -3,21 +3,22 @@
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowDownCircle,
-  ArrowUpCircle,
   BarChart3,
   Building2,
-  CalendarClock,
   CircleDollarSign,
   Plus,
   RefreshCw,
   Repeat,
   Search,
+  SlidersHorizontal,
   UserRound,
 } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import EmptyState from '@/components/ui/EmptyState';
 import GastosPanel from '@/components/financeiro/GastosPanel';
+import ResumoMes from '@/components/financeiro/ResumoMes';
+import ContabilidadeExtra from '@/components/financeiro/ContabilidadeExtra';
+import { fetchCompanyGoalsBundle, saveCompanyGoalSetting } from '@/lib/goals-repository';
 import {
   createFinancialEntry,
   deleteFinancialEntry,
@@ -812,6 +813,8 @@ export default function FinanceiroPage() {
   const [revisarOnly, setRevisarOnly] = useState(false);
   const [todosMeses, setTodosMeses] = useState(false);
   const [mostrarGastos, setMostrarGastos] = useState(false);
+  const [maisFiltros, setMaisFiltros] = useState(false);
+  const [versao, setVersao] = useState(0);
 
   // Lembra se o painel de gastos estava ligado (so neste navegador)
   useEffect(() => {
@@ -873,6 +876,14 @@ export default function FinanceiroPage() {
     const savedTicket = parseCurrencyValue(window.localStorage.getItem(TICKET_MEDIO_STORAGE_KEY));
     if (savedGoal > 0) setMonthlyGoal(savedGoal);
     if (savedTicket > 0) setAverageTicket(savedTicket);
+    // A meta salva no banco vale para os dois socios e vence a do navegador.
+    fetchCompanyGoalsBundle()
+      .then((bundle) => {
+        const salvo = bundle?.settings?.financeiro || {};
+        if (Number(salvo.meta_mensal) > 0) setMonthlyGoal(Number(salvo.meta_mensal));
+        if (Number(salvo.ticket_medio) > 0) setAverageTicket(Number(salvo.ticket_medio));
+      })
+      .catch(() => {});
   }, []);
 
   const metrics = useMemo(() => {
@@ -1118,59 +1129,29 @@ export default function FinanceiroPage() {
 
     setMonthlyGoal(nextGoal);
     setAverageTicket(nextTicket);
-    if (typeof window !== 'undefined') {
+    try {
       window.localStorage.setItem(META_MENSAL_STORAGE_KEY, String(nextGoal));
       window.localStorage.setItem(TICKET_MEDIO_STORAGE_KEY, String(nextTicket));
+    } catch {
+      // sem armazenamento local
     }
+    saveCompanyGoalSetting('financeiro', { meta_mensal: nextGoal, ticket_medio: nextTicket }).catch(() => {});
     setGoalEditorOpen(false);
     setGoalError('');
     setFeedback('Meta mensal salva.');
     setTimeout(() => setFeedback(''), 2200);
   }
 
-  const metricCards = [
-    { label: 'Recebido no mês', value: metrics.received, helper: 'Pagas e parciais', icon: ArrowDownCircle, tone: 'text-emerald-300' },
-    { label: 'A receber no mês', value: metrics.pending, helper: 'Pendentes e parciais com vencimento no mês', icon: CalendarClock, tone: 'text-blue-300' },
-    {
-      label: 'Em atraso',
-      value: metrics.overdue,
-      valueLabel: (
-        <span className="block text-base xl:text-lg leading-snug">
-          <span className={classNames('block', metrics.overdue > 0 ? 'text-red-300' : 'text-emerald-300')}>A receber {fmtBRL(metrics.overdue)}</span>
-          <span className={classNames('block', metrics.overduePayables > 0 ? 'text-red-300' : 'text-emerald-300')}>A pagar {fmtBRL(metrics.overduePayables)}</span>
-        </span>
-      ),
-      helper: metrics.carriedOverdue > 0
-        ? `Inclui ${fmtBRL(metrics.carriedOverdue)} a receber de meses anteriores`
-        : 'Vencidos e ainda não pagos',
-      icon: CircleDollarSign,
-      tone: metrics.overdue > 0 || metrics.overduePayables > 0 ? 'text-red-300' : 'text-emerald-300',
-    },
-    {
-      label: 'Custos do mês',
-      value: metrics.costsHagav + metrics.personalCosts,
-      helper: `Empresa: ${fmtBRL(metrics.costsHagav)} · Pessoal: ${fmtBRL(metrics.personalCosts)}`,
-      icon: ArrowUpCircle,
-      tone: 'text-amber-300',
-    },
-    {
-      label: 'Sobra do mês',
-      value: metrics.realSurplus,
-      helper: `Recebido menos custos (pagos e a pagar) · Lucro empresa: ${fmtBRL(metrics.margin)}`,
-      icon: Building2,
-      tone: metrics.realSurplus >= 0 ? 'text-emerald-300' : 'text-red-300',
-    },
-    {
-      label: metrics.targetGap <= 0 ? 'Meta batida' : 'Falta para meta',
-      value: metrics.targetGap,
-      valueLabel: metrics.targetGap <= 0 ? `+${fmtBRL(metrics.targetSurplus)}` : '',
-      helper: metrics.targetGap <= 0
-        ? `Acima da meta de ${fmtBRL(monthlyGoal)}`
-        : `Meta ${fmtBRL(monthlyGoal)} · ~${metrics.neededClients} ${metrics.neededClients === 1 ? 'cliente' : 'clientes'} de ${fmtBRL(averageTicket)}`,
-      icon: CalendarClock,
-      tone: metrics.targetGap <= 0 ? 'text-emerald-300' : 'text-amber-300',
-    },
-  ];
+  // Atalhos dos avisos do resumo: filtram a lista abaixo.
+  function aplicarAtalho(chave) {
+    if (chave === 'revisar') {
+      setRevisarOnly(true);
+      return;
+    }
+    setRevisarOnly(false);
+    setTipo(chave);
+    setTodosMeses(false);
+  }
 
   const visibleEntries = useMemo(() => (
     entries.filter((entry) => {
@@ -1207,6 +1188,12 @@ export default function FinanceiroPage() {
     return soma;
   }, [visibleEntries]);
 
+  // Atrasados de outros meses aparecem na lista do mes atual para nao serem esquecidos.
+  const deOutrosMeses = useMemo(
+    () => visibleEntries.filter((e) => getMonthDate(e) && !isSameMonth(getMonthDate(e), selectedMonth)).length,
+    [visibleEntries, selectedMonth],
+  );
+
   const saidasVisiveis = useMemo(() => visibleEntries.filter((e) => isPagar(e) && !isCancelled(e)), [visibleEntries]);
   const historicoSaidas = useMemo(
     () => entries.filter((e) => isPagar(e) && !isCancelled(e) && (!naturezaFilter || getEntryMeta(e).natureza === naturezaFilter)),
@@ -1222,7 +1209,7 @@ export default function FinanceiroPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="page-title">Financeiro</h1>
-          <p className="page-subtitle">Acompanhe entradas, custos, lucro e o que falta para bater a meta do mês.</p>
+          <p className="page-subtitle">Quanto entrou, saiu e sobrou no mês, e quanto falta para a meta.</p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <div className="hcard px-2 py-1.5 flex items-center gap-1.5">
@@ -1239,12 +1226,8 @@ export default function FinanceiroPage() {
               Hoje
             </button>
           </div>
-          <button type="button" onClick={load} disabled={loading} className="btn-ghost btn-sm">
+          <button type="button" onClick={() => { load(); setVersao((v) => v + 1); }} disabled={loading} className="btn-ghost btn-sm" aria-label="Atualizar" title="Atualizar">
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-            Atualizar
-          </button>
-          <button type="button" onClick={openGoalEditor} className="btn-ghost btn-sm">
-            Editar meta
           </button>
           <button type="button" onClick={() => setCreating(true)} className="btn-gold btn-sm">
             <Plus size={13} /> Novo lançamento
@@ -1252,55 +1235,79 @@ export default function FinanceiroPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-3">
-        {metricCards.map(({ label, value, valueLabel, helper, icon: Icon, tone }) => (
-          <div key={label} className="hcard p-3 min-h-[112px]">
-            <p className="text-[10px] uppercase tracking-wider text-hagav-gray flex items-center gap-1.5">
-              <Icon size={12} className={tone} /> {label}
-            </p>
-            <div className={classNames('text-base sm:text-lg xl:text-xl font-bold mt-3', tone)}>
-              {valueLabel || fmtBRL(value)}
-            </div>
-            {helper && <p className="text-[11px] text-hagav-gray mt-1">{helper}</p>}
-          </div>
-        ))}
-      </div>
+      <ResumoMes
+        metrics={metrics}
+        meta={monthlyGoal}
+        ticket={averageTicket}
+        mesLabel={selectedMonthLabel}
+        revisarCount={revisarCount}
+        onEditarMeta={openGoalEditor}
+        onAtalho={aplicarAtalho}
+      />
 
-      <div className="hcard p-3 grid grid-cols-1 md:grid-cols-[1fr_170px_170px_150px_auto_auto] gap-2">
-        <div className="relative">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-hagav-gray" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar nome, cliente ou categoria..." className="hinput w-full pl-8" />
+      <div className="hcard p-3 space-y-2">
+        <div className="flex flex-col md:flex-row gap-2">
+          <div className="inline-flex shrink-0 rounded-xl border border-hagav-border bg-hagav-surface p-0.5" role="tablist" aria-label="Tipo de lançamento">
+            {[['', 'Tudo'], ['receber', 'Entradas'], ['pagar', 'Saídas']].map(([valor, label]) => (
+              <button
+                key={label}
+                type="button"
+                role="tab"
+                aria-selected={tipo === valor}
+                onClick={() => setTipo(valor)}
+                className={classNames('flex-1 md:flex-none px-3 py-1.5 rounded-[10px] text-xs whitespace-nowrap', tipo === valor ? 'bg-hagav-gold/15 text-hagav-gold' : 'text-hagav-light hover:text-hagav-white')}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="relative flex-1">
+            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-hagav-gray" />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar nome, cliente ou categoria..." className="hinput w-full pl-8" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {revisarCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setRevisarOnly((value) => !value)}
+                aria-pressed={revisarOnly}
+                className={classNames('btn-ghost btn-sm justify-center', revisarOnly && 'border-amber-500/50 text-amber-300')}
+                title="Lançamentos importados do banco que precisam de conferência"
+              >
+                Conferir ({revisarCount})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setMaisFiltros((v) => !v)}
+              aria-expanded={maisFiltros}
+              className={classNames('btn-ghost btn-sm justify-center', (status || naturezaFilter) && 'border-hagav-gold/40 text-hagav-gold')}
+            >
+              <SlidersHorizontal size={13} /> {maisFiltros ? 'Menos filtros' : 'Mais filtros'}{(status || naturezaFilter) ? ` (${[status, naturezaFilter].filter(Boolean).length})` : ''}
+            </button>
+            {(search || tipo || status || naturezaFilter || revisarOnly) && (
+              <button type="button" onClick={clearFilters} className="btn-ghost btn-sm justify-center">
+                Limpar
+              </button>
+            )}
+          </div>
         </div>
-        <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="hselect">
-          <option value="">Entradas e saídas</option>
-          <option value="receber">Entradas</option>
-          <option value="pagar">Saídas</option>
-        </select>
-        <select value={status} onChange={(e) => setStatus(e.target.value)} className="hselect">
-          <option value="">Todos os status</option>
-          {Object.entries(FINANCIAL_STATUS_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
-          ))}
-        </select>
-        <select value={naturezaFilter} onChange={(e) => setNaturezaFilter(e.target.value)} className="hselect">
-          <option value="">Natureza</option>
-          {NATUREZA_OPTIONS.map((item) => (
-            <option key={item} value={item}>{item}</option>
-          ))}
-        </select>
-        {revisarCount > 0 && (
-          <button
-            type="button"
-            onClick={() => setRevisarOnly((value) => !value)}
-            className={classNames('btn-ghost btn-sm justify-center', revisarOnly && 'border-amber-500/50 text-amber-300')}
-            title="Lançamentos importados do banco que precisam de conferência"
-          >
-            Revisar ({revisarCount})
-          </button>
+        {maisFiltros && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-[200px_200px] gap-2">
+            <select value={status} onChange={(e) => setStatus(e.target.value)} className="hselect" aria-label="Situação">
+              <option value="">Qualquer situação</option>
+              {Object.entries(FINANCIAL_STATUS_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+            <select value={naturezaFilter} onChange={(e) => setNaturezaFilter(e.target.value)} className="hselect" aria-label="Empresa ou pessoal">
+              <option value="">Empresa e pessoal</option>
+              {NATUREZA_OPTIONS.map((item) => (
+                <option key={item} value={item}>{item}</option>
+              ))}
+            </select>
+          </div>
         )}
-        <button type="button" onClick={clearFilters} className="btn-ghost btn-sm justify-center">
-          Limpar filtros
-        </button>
       </div>
 
       {loadError && <p className="text-xs text-red-300 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{loadError}</p>}
@@ -1313,6 +1320,11 @@ export default function FinanceiroPage() {
               <span className="text-hagav-white font-semibold">{somaLista.qtd}</span> {somaLista.qtd === 1 ? 'lançamento' : 'lançamentos'}
               {search ? <> com “<span className="text-hagav-white">{search}</span>”</> : null}
               <span className="text-hagav-gray"> · {todosMeses ? 'todos os meses' : selectedMonthLabel}</span>
+              {!todosMeses && deOutrosMeses > 0 && (
+                <span className="block text-[11px] text-amber-300/90">
+                  Inclui {deOutrosMeses} {deOutrosMeses === 1 ? 'conta atrasada' : 'contas atrasadas'} de meses anteriores (não entram no resumo do mês)
+                </span>
+              )}
             </span>
             {somaLista.saidas > 0 && (
               <span className="text-hagav-light" title={`Pago: ${fmtBRL(somaLista.saidasPagas)} · A pagar: ${fmtBRL(somaLista.saidas - somaLista.saidasPagas)}`}>
@@ -1484,11 +1496,12 @@ export default function FinanceiroPage() {
             </table>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hagav-border px-4 py-3 text-xs text-hagav-gray">
-            <span>Mostrando {visibleEntries.length} de {entries.length} registros</span>
-            <span>Use os filtros acima para ajustar a lista.</span>
+            <span>Mostrando {visibleEntries.length} de {entries.length} lançamentos</span>
           </div>
         </div>
       )}
+
+      <ContabilidadeExtra versao={versao} />
 
       <FinancialEditor
         entry={selected}
@@ -1502,7 +1515,7 @@ export default function FinanceiroPage() {
       <Modal
         open={goalEditorOpen}
         onClose={() => setGoalEditorOpen(false)}
-        title="Editar meta mensal"
+        title="Meta do mês"
         width="max-w-md"
       >
         <div className="space-y-4">
@@ -1519,7 +1532,7 @@ export default function FinanceiroPage() {
             />
           </label>
           <label className="text-xs text-hagav-gray block">
-            Ticket médio
+            Quanto um cliente paga, em média (para calcular quantos faltam)
             <input
               type="text"
               inputMode="decimal"

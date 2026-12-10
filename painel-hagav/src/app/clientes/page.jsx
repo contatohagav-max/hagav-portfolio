@@ -4,7 +4,6 @@ import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
-  CalendarClock,
   Download,
   Eye,
   ExternalLink,
@@ -17,6 +16,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import ContractPreview from '@/components/clientes/ContractPreview';
+import { CartaoCliente, ResumoCliente } from '@/components/clientes/CartaoCliente';
 import { buscarCep, enderecoDaConsulta, formatarCep, montarEnderecoCompleto, somenteDigitosCep } from '@/lib/cep';
 import { formatarDocumento, situacaoDocumento } from '@/lib/documento';
 import CollapsibleActionBlock from '@/components/ui/CollapsibleActionBlock';
@@ -25,6 +25,8 @@ import EmptyState from '@/components/ui/EmptyState';
 import EduTooltip from '@/components/ui/EduTooltip';
 import {
   fetchClientesContratos,
+  fetchFinancialEntries,
+  fetchProductionJobs,
   generateContractPdf,
   syncFinancialEntriesForActiveClientContract,
   updateDeal,
@@ -489,6 +491,10 @@ export default function ClientesPage() {
   const [recorrenteFilter, setRecorrenteFilter] = useState('');
   const [renovacaoProximaOnly, setRenovacaoProximaOnly] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  // Padrao: so clientes ativos. "Todos" inclui encerrados e arquivados.
+  const [visao, setVisao] = useState('ativos');
+  const [jobsPorCliente, setJobsPorCliente] = useState({});
+  const [financeiroPorCliente, setFinanceiroPorCliente] = useState({});
 
   const [selected, setSelected] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -537,6 +543,37 @@ export default function ClientesPage() {
     const timer = setTimeout(load, 250);
     return () => clearTimeout(timer);
   }, [load]);
+
+  useEffect(() => {
+    setShowArchived(visao === 'todos');
+  }, [visao]);
+
+  // Demandas e pagamentos de cada cliente, para o cartao e o pop-up.
+  useEffect(() => {
+    let ativo = true;
+    Promise.all([
+      fetchProductionJobs({ limit: 2000 }).catch(() => []),
+      fetchFinancialEntries({ tipo: 'receber', limit: 5000 }).catch(() => []),
+    ]).then(([jobs, entradas]) => {
+      if (!ativo) return;
+      const porJob = {};
+      (jobs || []).forEach((job) => {
+        if (!job.deal_id) return;
+        (porJob[job.deal_id] ||= []).push(job);
+      });
+      const porFin = {};
+      (entradas || []).forEach((e) => {
+        if (!e.deal_id || e.status === 'cancelado') return;
+        const alvo = (porFin[e.deal_id] ||= { recebido: 0, aReceber: 0 });
+        const pago = e.status === 'pago' ? Number(e.valor_pago || e.valor || 0) : Number(e.valor_pago || 0);
+        alvo.recebido += pago;
+        alvo.aReceber += Math.max(0, Number(e.valor || 0) - pago);
+      });
+      setJobsPorCliente(porJob);
+      setFinanceiroPorCliente(porFin);
+    });
+    return () => { ativo = false; };
+  }, []);
 
   useEffect(() => {
     if (!selected) return;
@@ -596,6 +633,17 @@ export default function ClientesPage() {
     if (nextVencimento === vencimento) return;
     setVencimento(nextVencimento);
   }, [dataInicio, duracaoMeses, selected, vencimento]);
+
+  const visiveis = useMemo(() => (
+    visao === 'ativos'
+      ? rows.filter((item) => !isUiArchived(item) && resolveDisplayStatusContrato(item) !== 'encerrado')
+      : rows
+  ), [rows, visao]);
+
+  const totalAtivos = useMemo(
+    () => rows.filter((item) => !isUiArchived(item) && resolveDisplayStatusContrato(item) !== 'encerrado').length,
+    [rows],
+  );
 
   const metrics = useMemo(() => {
     const ativos = rows.filter((item) => resolveDisplayStatusContrato(item) === 'ativo').length;
@@ -1137,50 +1185,38 @@ export default function ClientesPage() {
 
   return (
     <div className="space-y-5 animate-fade-in">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="page-title">Clientes</h1>
           <p className="page-subtitle">
-            {loading ? 'Carregando...' : `${rows.length} contrato${rows.length !== 1 ? 's' : ''} fechado${rows.length !== 1 ? 's' : ''}`}
+            {loading
+              ? 'Carregando...'
+              : `${totalAtivos} ${totalAtivos === 1 ? 'cliente ativo' : 'clientes ativos'} · ${fmtBRL(metrics.receitaAtiva)} em contratos vigentes`}
           </p>
         </div>
         <EduTooltip {...UPDATE_TOOLTIP} className="w-auto" panelClassName="left-auto right-0 translate-x-0">
-          <button onClick={load} disabled={loading} className="btn-ghost btn-sm">
+          <button onClick={load} disabled={loading} className="btn-ghost btn-sm" aria-label="Atualizar">
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-            Atualizar
           </button>
         </EduTooltip>
       </div>
 
-      <div className="grid grid-cols-2 xl:grid-cols-6 gap-3">
-        <div className="hcard p-4 text-center">
-          <p className="text-[10px] text-hagav-gray uppercase tracking-wider mb-1">Ativos</p>
-          <p className="text-lg font-bold text-emerald-300">{metrics.ativos}</p>
+      <div className="flex flex-col sm:flex-row gap-2">
+        <div className="inline-flex shrink-0 rounded-xl border border-hagav-border bg-hagav-surface p-0.5" role="tablist" aria-label="Quais clientes mostrar">
+          {[['ativos', 'Ativos'], ['todos', 'Todos, inclusive encerrados']].map(([valor, label]) => (
+            <button
+              key={valor}
+              type="button"
+              role="tab"
+              aria-selected={visao === valor}
+              onClick={() => setVisao(valor)}
+              className={classNames('flex-1 sm:flex-none px-3 py-1.5 rounded-[10px] text-xs whitespace-nowrap', visao === valor ? 'bg-hagav-gold/15 text-hagav-gold' : 'text-hagav-light hover:text-hagav-white')}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-        <div className="hcard p-4 text-center">
-          <p className="text-[10px] text-hagav-gray uppercase tracking-wider mb-1">Vencendo</p>
-          <p className="text-lg font-bold text-hagav-gold">{metrics.vencendo}</p>
-        </div>
-        <div className="hcard p-4 text-center">
-          <p className="text-[10px] text-hagav-gray uppercase tracking-wider mb-1">Vencidos</p>
-          <p className="text-lg font-bold text-amber-300">{metrics.vencidos}</p>
-        </div>
-        <div className="hcard p-4 text-center">
-          <p className="text-[10px] text-hagav-gray uppercase tracking-wider mb-1">Encerrados</p>
-          <p className="text-lg font-bold text-hagav-gray">{metrics.encerrados}</p>
-        </div>
-        <div className="hcard p-4 text-center">
-          <p className="text-[10px] text-hagav-gray uppercase tracking-wider mb-1">Renovação próxima</p>
-          <p className="text-lg font-bold text-hagav-gold">{metrics.renovacaoProxima}</p>
-        </div>
-        <div className="hcard p-4 text-center border-hagav-gold/30">
-          <p className="text-[10px] text-hagav-gray uppercase tracking-wider mb-1">Receita ativa</p>
-          <p className="text-lg font-bold text-hagav-gold">{fmtBRL(metrics.receitaAtiva)}</p>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <div className="relative flex-1 min-w-[240px]">
+        <div className="relative flex-1">
           <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-hagav-gray pointer-events-none" />
           <input
             type="text"
@@ -1190,39 +1226,13 @@ export default function ClientesPage() {
             className="hinput w-full pl-8 text-sm"
           />
         </div>
-
-        <select value={statusContrato} onChange={(e) => setStatusContrato(e.target.value)} className="hselect">
-          <option value="">Status contrato</option>
-          <option value="aguardando_contrato">Aguardando contrato</option>
-          <option value="ativo">Ativo</option>
-          <option value="vencendo">Vencendo</option>
-          <option value="vencido">Vencido</option>
-          <option value="encerrado">Encerrado</option>
-        </select>
-
-        <select value={recorrenteFilter} onChange={(e) => setRecorrenteFilter(e.target.value)} className="hselect">
-          <option value="">Recorrente?</option>
-          <option value="sim">Sim</option>
-          <option value="nao">Não</option>
-        </select>
-
-        <button
-          type="button"
-          onClick={() => setRenovacaoProximaOnly((prev) => !prev)}
-          className={classNames('btn-ghost btn-sm', renovacaoProximaOnly && 'border-hagav-gold/40 text-hagav-gold')}
-        >
-          <CalendarClock size={12} />
-          Só renovação próxima
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowArchived((prev) => !prev)}
-          className={classNames('btn-ghost btn-sm', showArchived && 'border-hagav-gold/40 text-hagav-gold')}
-        >
-          <Archive size={12} />
-          Mostrar arquivados
-        </button>
+        {(metrics.vencendo > 0 || metrics.vencidos > 0) && (
+          <p className="self-center text-xs text-amber-300 whitespace-nowrap">
+            {metrics.vencendo > 0 && `${metrics.vencendo} vencendo`}
+            {metrics.vencendo > 0 && metrics.vencidos > 0 && ' · '}
+            {metrics.vencidos > 0 && `${metrics.vencidos} para renovar`}
+          </p>
+        )}
       </div>
 
       {loadError && (
@@ -1243,113 +1253,27 @@ export default function ClientesPage() {
           description="Assim que um orçamento for fechado com contrato, ele aparece aqui."
         />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-hagav-border">
-          <table className="htable table-sticky-actions min-w-[980px]">
-            <thead>
-              <tr>
-                <th>Cliente</th>
-                <th>Contrato</th>
-                <th>Valor</th>
-                <th>Vigência</th>
-                <th>Serviço/Plano</th>
-                <th>Responsável</th>
-                <th>Renovação</th>
-                <th>Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => {
-                const archived = isUiArchived(row);
-                const canArchive = canArchiveCliente(row);
-                return (
-                <tr key={row.id} className={`cursor-pointer ${archived ? 'opacity-75' : ''}`} onClick={() => setSelected(cloneSelectedRow(row))}>
-                  <td>
-                    <div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="font-medium text-hagav-white">{row.nome || 'Sem nome'}</p>
-                        {archived && (
-                          <span className="badge bg-zinc-500/20 text-zinc-300 border-zinc-500/30">Arquivado</span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-hagav-gray">{fmtTelefone(row.whatsapp) || '—'}</p>
-                    </div>
-                  </td>
-                  <td><BadgeContrato status={resolveDisplayStatusContrato(row)} /></td>
-                  <td>
-                    <p className="text-sm font-semibold text-hagav-gold">{fmtBRL(row.valor_contrato || 0)}</p>
-                    {row.recorrente_contrato && <p className="text-[11px] text-blue-300">Mensal</p>}
-                  </td>
-                  <td>
-                    <p className="text-xs text-hagav-light whitespace-nowrap">
-                      {row.inicio_contrato || row.vencimento_contrato
-                        ? `${fmtDate(row.inicio_contrato)} → ${fmtDate(row.vencimento_contrato)}`
-                        : '—'}
-                    </p>
-                    {Number.isFinite(row.dias_para_vencimento) && (
-                      row.dias_para_vencimento < 0 ? (
-                        <p className="text-[11px] text-red-300">vencido há {Math.abs(row.dias_para_vencimento)} dia(s)</p>
-                      ) : (
-                        <p className="text-[11px] text-hagav-gray">{row.dias_para_vencimento} dia(s) restantes</p>
-                      )
-                    )}
-                  </td>
-                  <td className="text-xs text-hagav-light max-w-[220px]" title={row.plano_servico || row.servico || ''}>
-                    {truncate(row.plano_servico || row.servico || '—', 54)}
-                  </td>
-                  <td className="text-xs text-hagav-light">{row.responsavel_contrato || row.responsavel || '—'}</td>
-                  <td>
-                    {row.renovacao_alerta_em ? (
-                      <div>
-                        <p className="text-xs text-hagav-light">{fmtDateTime(row.renovacao_alerta_em)}</p>
-                        <p className="text-[11px] text-hagav-gray">{fmtRelative(row.renovacao_alerta_em)}</p>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-hagav-gray">—</span>
-                    )}
-                  </td>
-                  <td>
-                    <div className="flex items-center gap-1.5">
-                      <button type="button" className="btn-ghost btn-sm px-2.5" title="Gerar contrato em PDF" aria-label="Gerar contrato em PDF" onClick={(event) => { event.stopPropagation(); handleGenerateContractPdf(row); }}>
-                        <Download size={13} />
-                      </button>
-                      {archived ? (
-                        <button
-                          type="button"
-                          className="btn-ghost btn-sm"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            handleToggleArchiveCliente(row, false);
-                          }}
-                        >
-                          Restaurar
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className={classNames('btn-ghost btn-sm', !canArchive && 'opacity-50 cursor-not-allowed')}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            handleToggleArchiveCliente(row, true);
-                          }}
-                          disabled={!canArchive}
-                        >
-                          Arquivar
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
+          {visiveis.map((row) => (
+            <CartaoCliente
+              key={row.id}
+              row={row}
+              arquivado={isUiArchived(row)}
+              badge={<BadgeContrato status={resolveDisplayStatusContrato(row)} />}
+              demandasAbertas={(jobsPorCliente[row.id] || []).filter((j) => !['entregue', 'arquivado'].includes(j.status)).length}
+              onAbrir={() => setSelected(cloneSelectedRow(row))}
+            />
+          ))}
+          {visiveis.length === 0 && (
+            <p className="text-sm text-hagav-gray col-span-full">Nenhum cliente ativo com esse filtro. Veja em &quot;Todos&quot;.</p>
+          )}
         </div>
       )}
 
       <Modal
         open={Boolean(selected)}
         onClose={() => setSelected(null)}
-        title="Contrato do cliente"
+        title={selected?.nome || 'Cliente'}
         adaptiveWidthKey={showLiveContractPreview ? 'hagav-modal-contrato-preview' : 'hagav-modal-contrato'}
         adaptiveWidths={showLiveContractPreview
           ? { base: 1240, large: 1440, ultrawide: 1640 }
@@ -1367,6 +1291,13 @@ export default function ClientesPage() {
             }
           >
             <div className={showLiveContractPreview ? 'min-h-0 overflow-y-auto pr-1 space-y-3' : 'space-y-3'}>
+              <ResumoCliente
+                row={selected}
+                email={emailCliente}
+                badge={<BadgeContrato status={resolveDisplayStatusContrato(selected)} />}
+                demandas={jobsPorCliente[selected.id] || []}
+                financeiro={financeiroPorCliente[selected.id]}
+              />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-xs text-hagav-gold uppercase tracking-wider">Contrato comercial</p>
@@ -1517,6 +1448,15 @@ export default function ClientesPage() {
                 </button>
                 <button type="button" className="btn-ghost btn-sm orcamento-action-button" onClick={() => handleGenerateContractPdf(selected)} disabled={saving}>
                   <Download size={12} /> Gerar contrato PDF
+                </button>
+                <button
+                  type="button"
+                  className={`btn-ghost btn-sm orcamento-action-button ${!isUiArchived(selected) && !canArchiveCliente(selected) ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  onClick={() => handleToggleArchiveCliente(selected, !isUiArchived(selected))}
+                  disabled={saving || (!isUiArchived(selected) && !canArchiveCliente(selected))}
+                  title={isUiArchived(selected) ? 'Voltar para a lista de clientes' : 'Tirar da lista de ativos'}
+                >
+                  <Archive size={12} /> {isUiArchived(selected) ? 'Restaurar cliente' : 'Arquivar cliente'}
                 </button>
                 <button
                   type="button"

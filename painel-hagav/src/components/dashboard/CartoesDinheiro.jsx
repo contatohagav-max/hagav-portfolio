@@ -38,7 +38,7 @@ export default function CartoesDinheiro({ atualizarEm }) {
         label={dados && dados.sobra < 0 ? 'Faltou no mês' : 'Sobrou no mês'}
         value={dados ? formatarBRL(Math.abs(dados.sobra)) : '—'}
         icon={PiggyBank}
-        onClick={() => router.push('/contabilidade')}
+        onClick={() => router.push('/financeiro')}
         title="Abrir a Contabilidade"
       />
     </>

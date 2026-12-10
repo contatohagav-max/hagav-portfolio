@@ -89,13 +89,15 @@ Também preencha `seguidores` (número), `perfil` (`expert`, `agência`, `coprod
 1. **Quem está pedindo editor agora**, que é a chance mais alta:
    - Workana e 99Freelas: projetos de "editor de vídeo" para lançamento, Reels, criativos e VSL. A resposta vai pela própria plataforma: registrar com `canal: "outro"` e `fonte_url` da vaga;
    - LinkedIn: posts "procuro editor de vídeo" de experts, agências e lançadores;
-   - Instagram e X: posts e stories pedindo indicação de editor.
+   - Threads, Instagram e X: posts e stories pedindo indicação de editor.
 2. **Agências e coprodutores de lançamento**: um contrato vira vários experts. Procure no Google "agência de lançamento", "coprodução de infoprodutos" e "estrategista de lançamento", e nos cases citados por experts. O contato costuma estar no site (comercial@, contato@).
 3. **Biblioteca de Anúncios da Meta**, priorizando quem tem **5 ou mais anúncios em vídeo ativos** e o mesmo vídeo repetido em vários anúncios (precisa de variações).
    - Termos: "aula gratuita", "imersão", "masterclass", "lista de espera", "semana", "jornada", "desafio", "inscreva-se", "mentoria".
    - Filtre pelo tamanho ideal: 20 mil a 300 mil seguidores.
 4. **Hotmart, Kiwify e Eduzz**: produtos em destaque, depois o produtor, depois o Instagram e o site (de onde vem o email comercial).
 5. **Google**: páginas de captação e de vendas, com buscas como `"lista de espera" "aula" site:.com.br` ou `site:pay.hotmart.com` mais o nicho.
+
+O robô que roda a cada 3 horas segue o [`ROBO.md`](ROBO.md) e registra onde achou cada pessoa (`fonte`, `fonte_url` e `sinais`).
 
 Prompt pronto para o Claude do Chrome fazer a busca na Biblioteca de Anúncios: [`PROMPT-CHROME-BUSCA.md`](PROMPT-CHROME-BUSCA.md).
 

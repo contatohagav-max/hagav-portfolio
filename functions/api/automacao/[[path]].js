@@ -848,6 +848,28 @@ async function handleRunCreate(config, body) {
   return { ok: true, execucao: rows?.[0] };
 }
 
+// Le execucoes recentes (ex.: recados da equipe no chat da prospeccao: ?tipo=chat_prospeccao&desde=ISO).
+async function handleRunList(config, url) {
+  const params = new URLSearchParams();
+  params.set('select', 'id,tipo,status,iniciado_em,resumo,metricas');
+  params.set('order', 'iniciado_em.desc');
+  const limite = Math.min(100, Math.max(1, Number(url.searchParams.get('limite')) || 30));
+  params.set('limit', String(limite));
+  const tipo = cleanText(url.searchParams.get('tipo'), 60);
+  if (tipo) {
+    if (!/^[a-z_,]+$/.test(tipo)) throw new HttpError(400, 'tipo_invalido');
+    params.set('tipo', tipo.includes(',') ? `in.(${tipo})` : `eq.${tipo}`);
+  }
+  const desde = url.searchParams.get('desde');
+  if (desde) {
+    const data = new Date(desde);
+    if (Number.isNaN(data.getTime())) throw new HttpError(400, 'desde_invalido');
+    params.set('iniciado_em', `gt.${data.toISOString()}`);
+  }
+  const rows = await sb(config, `automation_runs?${params.toString()}`);
+  return { ok: true, execucoes: rows || [] };
+}
+
 async function handleRunPatch(config, id, body) {
   const patch = {};
   if ('status' in body) {
@@ -1068,6 +1090,7 @@ async function route(context, config, segments) {
   }
 
   if (resource === 'execucoes') {
+    if (!sub && method === 'GET') return handleRunList(config, url);
     if (!sub && method === 'POST') return handleRunCreate(config, body);
     if (sub && method === 'PATCH') return handleRunPatch(config, requireId(sub), body);
   }

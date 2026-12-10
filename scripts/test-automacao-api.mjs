@@ -269,6 +269,22 @@ r = await call('PATCH', `execucoes/${runId}`, { status: 'ok', resumo: '3 novos',
 assert.equal(r.data.execucao.status, 'ok');
 assert.ok(r.data.execucao.finalizado_em);
 
+// 16b. Chat do robo: recado da equipe e leitura por tipo
+r = await call('POST', 'execucoes', { tipo: 'chat_prospeccao', status: 'ok', resumo: 'Foca em agências de tráfego', metricas: { autor: 'equipe' } });
+assert.equal(r.status, 200);
+r = await call('GET', 'execucoes?tipo=chat_prospeccao&limite=5');
+assert.equal(r.status, 200);
+assert.ok(r.data.execucoes.length >= 1);
+assert.ok(r.data.execucoes.every((e) => e.tipo === 'chat_prospeccao'));
+assert.equal(r.data.execucoes[0].metricas.autor, 'equipe');
+r = await call('GET', 'execucoes?tipo=prospeccao,chat_prospeccao');
+assert.equal(r.status, 200);
+assert.ok(r.data.execucoes.length >= 2);
+r = await call('GET', 'execucoes?tipo=x;drop');
+assert.equal(r.status, 400);
+r = await call('GET', 'execucoes?desde=ontem');
+assert.equal(r.status, 400);
+
 // 17. Financeiro
 r = await call('POST', 'financeiro/lancamentos', { lancamentos: [
   { origin_key: 'c6:abc', tipo: 'receber', valor: 'R$ 1.500,00', descricao: 'Pix recebido - Cliente X', data: '05/11/2026', natureza: 'Empresa', fonte: 'c6_extrato', categoria: 'projeto' },

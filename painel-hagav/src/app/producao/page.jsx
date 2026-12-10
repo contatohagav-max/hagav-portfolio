@@ -1,44 +1,46 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Boxes, CalendarClock, Clock3, RefreshCw, Search } from 'lucide-react';
-import ProductionList from '@/components/producao/ProductionList';
+import { AlertTriangle, ArrowLeft, ArrowRight, CalendarClock, ClipboardList, RefreshCw, Search } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import { fetchProductionJobs, updateProductionJob } from '@/lib/supabase';
 import { MATERIAL_STATUS_LABELS, PRODUCTION_STAGES } from '@/lib/operations';
+import { classNames, fmtDate } from '@/lib/utils';
 
-function toLocalDateTime(value) {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 16);
+// Quatro colunas simples. Cada uma junta as etapas detalhadas que ja existem no banco.
+const COLUNAS = [
+  { id: 'fazer', titulo: 'A fazer', etapas: ['aguardando_materiais', 'pronto_preparar', 'bloqueado'], entrada: 'pronto_preparar' },
+  { id: 'editando', titulo: 'Editando', etapas: ['em_edicao', 'ajustes', 'renderizando'], entrada: 'em_edicao' },
+  { id: 'revisao', titulo: 'Em revisão', etapas: ['revisao_interna', 'revisao_cliente', 'aprovado'], entrada: 'revisao_cliente' },
+  { id: 'pronto', titulo: 'Pronto e entregue', etapas: ['pronto_entrega', 'entregue'], entrada: 'entregue' },
+];
+const COLUNA_DA_ETAPA = Object.fromEntries(COLUNAS.flatMap((c, i) => c.etapas.map((e) => [e, i])));
+const ROTULO_ETAPA = Object.fromEntries(PRODUCTION_STAGES.map((s) => [s.id, s.label]));
+const DIAS_ENTREGUES_VISIVEIS = 30;
+
+function normalizar(valor) {
+  return String(valor || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 }
 
-function normalizeSearch(value) {
-  return String(value || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
+function paraDataLocal(valor) {
+  if (!valor) return '';
+  const data = new Date(valor);
+  if (Number.isNaN(data.getTime())) return '';
+  return new Date(data.getTime() - data.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
-function ProductionEmptyState({ title, description }) {
-  return (
-    <div className="flex-1 flex flex-col items-center justify-center py-20 text-center">
-      <div className="w-12 h-12 rounded-xl bg-hagav-muted/30 border border-hagav-border flex items-center justify-center mb-4">
-        <Boxes size={22} className="text-hagav-gray" />
-      </div>
-      <p className="text-sm font-medium text-hagav-light mb-1">{title}</p>
-      <p className="text-xs text-hagav-gray max-w-xs">{description}</p>
-    </div>
-  );
+function atrasada(job) {
+  if (!job.prazo_em || ['entregue', 'arquivado', 'pronto_entrega'].includes(job.status)) return false;
+  const prazo = new Date(job.prazo_em).getTime();
+  return Number.isFinite(prazo) && prazo < Date.now();
 }
 
-function ProductionEditor({ job, onClose, onSaved }) {
+function EditorDemanda({ job, onClose, onSaved }) {
   const [form, setForm] = useState({});
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [detalhes, setDetalhes] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState('');
 
   useEffect(() => {
     setForm({
@@ -47,150 +49,146 @@ function ProductionEditor({ job, onClose, onSaved }) {
       materiais_status: job?.materiais_status || 'pendente',
       responsavel: job?.responsavel || '',
       proxima_acao: job?.proxima_acao || '',
-      prazo_em: toLocalDateTime(job?.prazo_em),
+      prazo_em: paraDataLocal(job?.prazo_em),
       horas_estimadas: String(job?.horas_estimadas || 0),
       horas_realizadas: String(job?.horas_realizadas || 0),
       clickup_url: job?.clickup_url || '',
-      clickup_task_id: job?.clickup_task_id || '',
-      pasta_local: job?.pasta_local || '',
       pasta_materiais: job?.pasta_materiais || '',
       pasta_entrega: job?.pasta_entrega || '',
       projeto_premiere: job?.projeto_premiere || '',
       motivo_bloqueio: job?.motivo_bloqueio || '',
       observacoes: job?.observacoes || '',
     });
-    setError('');
+    setErro('');
+    setDetalhes(false);
   }, [job]);
 
-  function field(name, value) {
-    setForm((prev) => ({ ...prev, [name]: value }));
-  }
+  const campo = (nome, valor) => setForm((f) => ({ ...f, [nome]: valor }));
+  const limpo = (v) => String(v || '').trim() || null;
 
-  async function save() {
-    setSaving(true);
-    setError('');
+  async function salvar() {
+    setSalvando(true);
+    setErro('');
     try {
-      const updated = await updateProductionJob(job.id, {
+      const atualizado = await updateProductionJob(job.id, {
         ...form,
-        clickup_url: String(form.clickup_url || '').trim() || null,
-        clickup_task_id: String(form.clickup_task_id || '').trim() || null,
-        pasta_local: String(form.pasta_local || '').trim() || null,
-        pasta_materiais: String(form.pasta_materiais || '').trim() || null,
-        pasta_entrega: String(form.pasta_entrega || '').trim() || null,
-        projeto_premiere: String(form.projeto_premiere || '').trim() || null,
+        clickup_url: limpo(form.clickup_url),
+        pasta_materiais: limpo(form.pasta_materiais),
+        pasta_entrega: limpo(form.pasta_entrega),
+        projeto_premiere: limpo(form.projeto_premiere),
         prazo_em: form.prazo_em ? new Date(form.prazo_em).toISOString() : null,
         horas_estimadas: Math.max(0, Number(form.horas_estimadas || 0)),
         horas_realizadas: Math.max(0, Number(form.horas_realizadas || 0)),
         motivo_bloqueio: form.status === 'bloqueado' ? form.motivo_bloqueio : null,
       });
-      onSaved?.(updated);
+      onSaved?.(atualizado);
       onClose?.();
     } catch (err) {
-      console.error('[Producao][Salvar]', err);
-      setError('Não foi possível salvar a demanda.');
+      console.error('[Demandas][Salvar]', err);
+      setErro('Não foi possível salvar a demanda.');
     } finally {
-      setSaving(false);
+      setSalvando(false);
     }
   }
 
   return (
-    <Modal open={Boolean(job)} onClose={onClose} title={job?.cliente_nome || 'Demanda'} width="max-w-3xl">
+    <Modal open={Boolean(job)} onClose={onClose} title={job?.cliente_nome || 'Demanda'} width="max-w-2xl">
       <div className="space-y-4">
         <div>
-          <p className="text-xs text-hagav-gray uppercase tracking-wider">Projeto</p>
-          <p className="text-sm text-hagav-white mt-1">{job?.titulo}</p>
+          <p className="text-sm text-hagav-white">{job?.titulo}</p>
           <p className="text-xs text-hagav-gray">{job?.servico || 'Serviço não informado'}</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <label className="text-xs text-hagav-gray">
             Etapa
-            <select value={form.status || ''} onChange={(e) => field('status', e.target.value)} className="hselect w-full mt-1.5">
-              {PRODUCTION_STAGES.map((stage) => (
-                <option key={stage.id} value={stage.id}>{stage.label}</option>
+            <select value={form.status || ''} onChange={(e) => campo('status', e.target.value)} className="hselect w-full mt-1.5">
+              {COLUNAS.map((col) => (
+                <optgroup key={col.id} label={col.titulo}>
+                  {col.etapas.map((id) => <option key={id} value={id}>{id === 'bloqueado' ? 'Travada (falta algo)' : ROTULO_ETAPA[id]}</option>)}
+                </optgroup>
               ))}
+              <option value="arquivado">Arquivada</option>
             </select>
           </label>
           <label className="text-xs text-hagav-gray">
+            Prazo
+            <input type="datetime-local" value={form.prazo_em || ''} onChange={(e) => campo('prazo_em', e.target.value)} className="hinput w-full mt-1.5" />
+          </label>
+          <label className="text-xs text-hagav-gray md:col-span-2">
+            Próximo passo
+            <input value={form.proxima_acao || ''} onChange={(e) => campo('proxima_acao', e.target.value)} className="hinput w-full mt-1.5" placeholder="Ex.: pedir os vídeos brutos ao cliente" />
+          </label>
+          {form.status === 'bloqueado' && (
+            <label className="text-xs text-red-300 md:col-span-2">
+              O que está faltando
+              <input value={form.motivo_bloqueio || ''} onChange={(e) => campo('motivo_bloqueio', e.target.value)} className="hinput w-full mt-1.5 border-red-500/30" />
+            </label>
+          )}
+          <label className="text-xs text-hagav-gray">
+            Quem cuida
+            <input value={form.responsavel || ''} onChange={(e) => campo('responsavel', e.target.value)} className="hinput w-full mt-1.5" />
+          </label>
+          <label className="text-xs text-hagav-gray">
             Prioridade
-            <select value={form.prioridade || ''} onChange={(e) => field('prioridade', e.target.value)} className="hselect w-full mt-1.5">
+            <select value={form.prioridade || ''} onChange={(e) => campo('prioridade', e.target.value)} className="hselect w-full mt-1.5">
               <option value="baixa">Baixa</option>
               <option value="media">Média</option>
               <option value="alta">Alta</option>
             </select>
           </label>
-          <label className="text-xs text-hagav-gray">
-            Materiais
-            <select value={form.materiais_status || ''} onChange={(e) => field('materiais_status', e.target.value)} className="hselect w-full mt-1.5">
-              {Object.entries(MATERIAL_STATUS_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-          </label>
-          <label className="text-xs text-hagav-gray">
-            Responsável
-            <input value={form.responsavel || ''} onChange={(e) => field('responsavel', e.target.value)} className="hinput w-full mt-1.5" />
-          </label>
-          <label className="text-xs text-hagav-gray md:col-span-2">
-            Próxima ação
-            <input value={form.proxima_acao || ''} onChange={(e) => field('proxima_acao', e.target.value)} className="hinput w-full mt-1.5" />
-          </label>
-          <label className="text-xs text-hagav-gray">
-            Link ClickUp
-            <input value={form.clickup_url || ''} onChange={(e) => field('clickup_url', e.target.value)} placeholder="https://app.clickup.com/t/..." className="hinput w-full mt-1.5" />
-          </label>
-          <label className="text-xs text-hagav-gray">
-            ID da tarefa ClickUp
-            <input value={form.clickup_task_id || ''} onChange={(e) => field('clickup_task_id', e.target.value)} className="hinput w-full mt-1.5" />
-          </label>
-          <label className="text-xs text-hagav-gray">
-            Prazo
-            <input type="datetime-local" value={form.prazo_em || ''} onChange={(e) => field('prazo_em', e.target.value)} className="hinput w-full mt-1.5" />
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            <label className="text-xs text-hagav-gray">
-              Horas previstas
-              <input type="number" min="0" step="0.25" value={form.horas_estimadas || '0'} onChange={(e) => field('horas_estimadas', e.target.value)} className="hinput w-full mt-1.5" />
-            </label>
-            <label className="text-xs text-hagav-gray">
-              Horas feitas
-              <input type="number" min="0" step="0.25" value={form.horas_realizadas || '0'} onChange={(e) => field('horas_realizadas', e.target.value)} className="hinput w-full mt-1.5" />
-            </label>
-          </div>
-          <label className="text-xs text-hagav-gray">
-            Pasta do projeto
-            <input value={form.pasta_local || ''} onChange={(e) => field('pasta_local', e.target.value)} className="hinput w-full mt-1.5" />
-          </label>
-          <label className="text-xs text-hagav-gray">
-            Pasta de materiais
-            <input value={form.pasta_materiais || ''} onChange={(e) => field('pasta_materiais', e.target.value)} className="hinput w-full mt-1.5" />
-          </label>
-          <label className="text-xs text-hagav-gray">
-            Pasta export / entrega
-            <input value={form.pasta_entrega || ''} onChange={(e) => field('pasta_entrega', e.target.value)} className="hinput w-full mt-1.5" />
-          </label>
-          <label className="text-xs text-hagav-gray">
-            Projeto Premiere
-            <input value={form.projeto_premiere || ''} onChange={(e) => field('projeto_premiere', e.target.value)} className="hinput w-full mt-1.5" />
-          </label>
-          {form.status === 'bloqueado' && (
-            <label className="text-xs text-red-300 md:col-span-2">
-              Motivo do bloqueio
-              <input value={form.motivo_bloqueio || ''} onChange={(e) => field('motivo_bloqueio', e.target.value)} className="hinput w-full mt-1.5 border-red-500/30" />
-            </label>
-          )}
           <label className="text-xs text-hagav-gray md:col-span-2">
             Observações
-            <textarea rows={3} value={form.observacoes || ''} onChange={(e) => field('observacoes', e.target.value)} className="hinput w-full mt-1.5 resize-none" />
+            <textarea rows={3} value={form.observacoes || ''} onChange={(e) => campo('observacoes', e.target.value)} className="hinput w-full mt-1.5 resize-none" />
           </label>
         </div>
 
-        {error && <p className="text-xs text-red-300">{error}</p>}
+        <button type="button" onClick={() => setDetalhes((v) => !v)} aria-expanded={detalhes} className="text-xs text-hagav-gold hover:underline">
+          {detalhes ? 'Esconder detalhes de edição' : 'Mais detalhes (materiais, pastas, horas)'}
+        </button>
+        {detalhes && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <label className="text-xs text-hagav-gray">
+              Materiais do cliente
+              <select value={form.materiais_status || ''} onChange={(e) => campo('materiais_status', e.target.value)} className="hselect w-full mt-1.5">
+                {Object.entries(MATERIAL_STATUS_LABELS).map(([valor, rotulo]) => <option key={valor} value={valor}>{rotulo}</option>)}
+              </select>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-xs text-hagav-gray">
+                Horas previstas
+                <input type="number" min="0" step="0.25" value={form.horas_estimadas || '0'} onChange={(e) => campo('horas_estimadas', e.target.value)} className="hinput w-full mt-1.5" />
+              </label>
+              <label className="text-xs text-hagav-gray">
+                Horas feitas
+                <input type="number" min="0" step="0.25" value={form.horas_realizadas || '0'} onChange={(e) => campo('horas_realizadas', e.target.value)} className="hinput w-full mt-1.5" />
+              </label>
+            </div>
+            <label className="text-xs text-hagav-gray">
+              Pasta de materiais
+              <input value={form.pasta_materiais || ''} onChange={(e) => campo('pasta_materiais', e.target.value)} className="hinput w-full mt-1.5" />
+            </label>
+            <label className="text-xs text-hagav-gray">
+              Pasta de entrega
+              <input value={form.pasta_entrega || ''} onChange={(e) => campo('pasta_entrega', e.target.value)} className="hinput w-full mt-1.5" />
+            </label>
+            <label className="text-xs text-hagav-gray">
+              Projeto Premiere
+              <input value={form.projeto_premiere || ''} onChange={(e) => campo('projeto_premiere', e.target.value)} className="hinput w-full mt-1.5" />
+            </label>
+            <label className="text-xs text-hagav-gray">
+              Link da tarefa (ClickUp)
+              <input value={form.clickup_url || ''} onChange={(e) => campo('clickup_url', e.target.value)} placeholder="https://app.clickup.com/t/..." className="hinput w-full mt-1.5" />
+            </label>
+          </div>
+        )}
+
+        {erro && <p className="text-xs text-red-300">{erro}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="btn-ghost">Cancelar</button>
-          <button type="button" onClick={save} disabled={saving} className="btn-gold">
-            {saving && <RefreshCw size={13} className="animate-spin" />}
-            Salvar demanda
+          <button type="button" onClick={salvar} disabled={salvando} className="btn-gold">
+            {salvando && <RefreshCw size={13} className="animate-spin" />}
+            Salvar
           </button>
         </div>
       </div>
@@ -198,206 +196,196 @@ function ProductionEditor({ job, onClose, onSaved }) {
   );
 }
 
-export default function ProducaoPage() {
-  const [jobs, setJobs] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState('');
-  const [materialFilter, setMaterialFilter] = useState('');
-  const [ownerFilter, setOwnerFilter] = useState('');
-  const [feedback, setFeedback] = useState('');
-  const [loadError, setLoadError] = useState('');
-  const [selected, setSelected] = useState(null);
-  const [editing, setEditing] = useState(null);
+function CartaoDemanda({ job, coluna, onAbrir, onMover }) {
+  const tarde = atrasada(job);
+  const travada = job.status === 'bloqueado';
+  return (
+    <li className={classNames('rounded-xl border bg-hagav-card p-3 space-y-2', tarde || travada ? 'border-red-500/40' : 'border-hagav-border')}>
+      <button type="button" onClick={() => onAbrir(job)} className="w-full text-left space-y-1">
+        <p className="text-sm font-semibold text-hagav-white leading-snug">{job.cliente_nome}</p>
+        <p className="text-xs text-hagav-light leading-snug line-clamp-2">{job.servico || job.titulo}</p>
+        {job.proxima_acao && <p className="text-[11px] text-hagav-gray line-clamp-2">Próximo: {job.proxima_acao}</p>}
+      </button>
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <span className="badge bg-hagav-muted/40 text-hagav-light border-hagav-border">{travada ? 'Travada' : ROTULO_ETAPA[job.status] || job.status}</span>
+        {job.prazo_em && (
+          <span className={classNames('inline-flex items-center gap-1', tarde ? 'text-red-300' : 'text-hagav-gray')}>
+            <CalendarClock size={11} aria-hidden="true" /> {tarde ? 'Atrasada: ' : ''}{fmtDate(job.prazo_em)}
+          </span>
+        )}
+        {job.prioridade === 'alta' && <span className="text-amber-300">Prioridade alta</span>}
+      </div>
+      <div className="flex justify-between gap-2 pt-1">
+        <button
+          type="button"
+          onClick={() => onMover(job, coluna - 1)}
+          disabled={coluna === 0}
+          className="btn-ghost btn-sm px-2 disabled:opacity-30"
+          aria-label={`Voltar ${job.cliente_nome} para ${COLUNAS[coluna - 1]?.titulo || ''}`}
+          title="Voltar uma etapa"
+        >
+          <ArrowLeft size={13} />
+        </button>
+        {coluna < COLUNAS.length - 1 ? (
+          <button type="button" onClick={() => onMover(job, coluna + 1)} className="btn-ghost btn-sm">
+            {COLUNAS[coluna + 1].titulo} <ArrowRight size={13} />
+          </button>
+        ) : job.status !== 'entregue' ? (
+          <button type="button" onClick={() => onMover(job, coluna, 'entregue')} className="btn-ghost btn-sm">Marcar entregue</button>
+        ) : (
+          <span className="text-[11px] text-emerald-300 self-center">Entregue</span>
+        )}
+      </div>
+    </li>
+  );
+}
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadError('');
+export default function DemandasPage() {
+  const searchParams = useSearchParams();
+  const [jobs, setJobs] = useState([]);
+  const [carregando, setCarregando] = useState(true);
+  const [busca, setBusca] = useState(searchParams.get('search') || '');
+  const [aviso, setAviso] = useState('');
+  const [erro, setErro] = useState('');
+  const [editando, setEditando] = useState(null);
+
+  useEffect(() => {
+    const vindo = searchParams.get('search');
+    if (vindo) setBusca(vindo);
+  }, [searchParams]);
+
+  const carregar = useCallback(async () => {
+    setCarregando(true);
+    setErro('');
     try {
       setJobs(await fetchProductionJobs());
     } catch (err) {
-      console.error('[Producao]', err);
-      setLoadError('Não foi possível carregar a produção. A migração do banco pode estar pendente.');
+      console.error('[Demandas]', err);
+      setErro('Não foi possível carregar as demandas.');
     } finally {
-      setLoading(false);
+      setCarregando(false);
     }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useEffect(() => { carregar(); }, [carregar]);
 
-  const metrics = useMemo(() => {
-    const active = jobs.filter((job) => !['entregue', 'arquivado'].includes(job.status)).length;
-    const blocked = jobs.filter((job) => job.status === 'bloqueado').length;
-    const withoutAction = jobs.filter((job) => !String(job.proxima_acao || '').trim()).length;
-    const late = jobs.filter((job) => {
-      if (!job.prazo_em || ['entregue', 'arquivado'].includes(job.status)) return false;
-      const due = new Date(job.prazo_em).getTime();
-      return Number.isFinite(due) && due < Date.now();
-    }).length;
-    return { active, blocked, withoutAction, late };
-  }, [jobs]);
-
-  const owners = useMemo(() => {
-    return Array.from(new Set(
-      jobs
-        .map((job) => String(job.responsavel || '').trim())
-        .filter(Boolean)
-    )).sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  }, [jobs]);
-
-  const filteredJobs = useMemo(() => {
-    const term = normalizeSearch(search);
+  const visiveis = useMemo(() => {
+    const termo = normalizar(busca);
+    const limiteEntregue = Date.now() - DIAS_ENTREGUES_VISIVEIS * 86400000;
     return jobs.filter((job) => {
-      if (term) {
-        const searchable = normalizeSearch([
-          job.titulo,
-          job.cliente_nome,
-          job.servico,
-          job.responsavel,
-          job.clickup_url,
-          job.clickup_task_id,
-          job.pasta_local,
-          job.pasta_materiais,
-          job.pasta_entrega,
-          job.projeto_premiere,
-        ].join(' '));
-        if (!searchable.includes(term)) return false;
+      if (job.status === 'arquivado') return false;
+      if (job.status === 'entregue') {
+        const quando = new Date(job.entregue_em || job.updated_at || 0).getTime();
+        if (quando && quando < limiteEntregue) return false;
       }
-      if (statusFilter && job.status !== statusFilter) return false;
-      if (priorityFilter && job.prioridade !== priorityFilter) return false;
-      if (materialFilter && job.materiais_status !== materialFilter) return false;
-      if (ownerFilter && String(job.responsavel || '').trim() !== ownerFilter) return false;
-      return true;
+      if (!termo) return true;
+      return normalizar([job.cliente_nome, job.titulo, job.servico, job.responsavel, job.proxima_acao].join(' ')).includes(termo);
     });
-  }, [jobs, materialFilter, ownerFilter, priorityFilter, search, statusFilter]);
+  }, [jobs, busca]);
 
-  const selectedJob = selected
-    ? filteredJobs.find((job) => String(job.id) === String(selected.id)) || selected
-    : filteredJobs[0] || null;
+  const numeros = useMemo(() => {
+    const abertas = jobs.filter((j) => !['entregue', 'arquivado'].includes(j.status));
+    return {
+      abertas: abertas.length,
+      atrasadas: abertas.filter(atrasada).length,
+      travadas: abertas.filter((j) => j.status === 'bloqueado').length,
+    };
+  }, [jobs]);
 
-  useEffect(() => {
-    if (filteredJobs.length === 0) {
-      setSelected(null);
-      return;
-    }
-    if (!selected || !filteredJobs.some((job) => String(job.id) === String(selected.id))) {
-      setSelected(filteredJobs[0]);
-    }
-  }, [filteredJobs, selected]);
-
-  async function changeStatus(job, status) {
-    const previous = jobs;
-    setJobs((current) => current.map((item) => item.id === job.id ? { ...item, status } : item));
-    setSelected((current) => current?.id === job.id ? { ...current, status } : current);
+  async function mover(job, destino, statusFixo) {
+    const coluna = COLUNAS[destino];
+    if (!coluna) return;
+    const status = statusFixo || coluna.entrada;
+    const antes = jobs;
+    setJobs((atual) => atual.map((j) => (j.id === job.id ? { ...j, status } : j)));
     try {
-      const updated = await updateProductionJob(job.id, { status });
-      setJobs((current) => current.map((item) => item.id === updated.id ? updated : item));
-      setSelected((current) => current?.id === updated.id ? updated : current);
-      setFeedback('Etapa atualizada. ClickUp continua sendo a fonte da operação.');
-      setTimeout(() => setFeedback(''), 2200);
+      const atualizado = await updateProductionJob(job.id, { status });
+      setJobs((atual) => atual.map((j) => (j.id === atualizado.id ? atualizado : j)));
+      setAviso(`${job.cliente_nome}: ${status === 'entregue' ? 'entregue' : `agora em ${coluna.titulo}`}.`);
+      setTimeout(() => setAviso(''), 2500);
     } catch (err) {
-      console.error('[Producao][Mover]', err);
-      setJobs(previous);
-      setFeedback('Não foi possível mover a demanda.');
+      console.error('[Demandas][Mover]', err);
+      setJobs(antes);
+      setAviso('Não foi possível mover a demanda.');
     }
   }
 
-  function saveLocal(updated) {
-    setJobs((current) => current.map((item) => item.id === updated.id ? updated : item));
-    setSelected(updated);
-    setFeedback('Demanda salva.');
-    setTimeout(() => setFeedback(''), 2200);
+  function salvarLocal(atualizado) {
+    setJobs((atual) => atual.map((j) => (j.id === atualizado.id ? atualizado : j)));
+    setAviso('Demanda salva.');
+    setTimeout(() => setAviso(''), 2200);
   }
 
   return (
-    <div className="space-y-5 animate-fade-in h-full flex flex-col">
-      <div className="flex flex-wrap items-start justify-between gap-3 shrink-0">
+    <div className="space-y-5 animate-fade-in">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="page-title">Produção</h1>
-          <p className="page-subtitle">Demandas aprovadas: etapa, prazo, responsável e próxima ação.</p>
+          <h1 className="page-title">Demandas</h1>
+          <p className="page-subtitle">
+            O que cada cliente pediu e em que etapa está. Orçamento aprovado vira demanda aqui sozinho.
+          </p>
         </div>
-        <button type="button" onClick={load} disabled={loading} className="btn-ghost btn-sm">
-          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-          Atualizar
+        <button type="button" onClick={carregar} disabled={carregando} className="btn-ghost btn-sm" aria-label="Atualizar" title="Atualizar">
+          <RefreshCw size={13} className={carregando ? 'animate-spin' : ''} />
         </button>
       </div>
 
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 shrink-0">
-        {[
-          { label: 'Demandas ativas', value: metrics.active, icon: Boxes },
-          { label: 'Bloqueadas', value: metrics.blocked, icon: AlertTriangle },
-          { label: 'Sem próxima ação', value: metrics.withoutAction, icon: Clock3 },
-          { label: 'Prazo vencido', value: metrics.late, icon: CalendarClock },
-        ].map(({ label, value, icon: Icon }) => (
-          <div key={label} className="hcard p-4">
-            <p className="text-xs uppercase tracking-wider text-hagav-gray flex items-center gap-2">
-              <Icon size={13} className="text-hagav-gold" /> {label}
-            </p>
-            <p className="text-2xl font-bold text-hagav-white mt-2">{value}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="hcard p-3 shrink-0 space-y-3">
-        <div className="relative">
+      <div className="flex flex-col sm:flex-row gap-2">
+        <div className="relative flex-1">
           <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-hagav-gray" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar cliente, serviço, responsável, ClickUp ou pasta..." className="hinput w-full pl-8" />
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar cliente, serviço ou próximo passo..." className="hinput w-full pl-8" />
         </div>
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="hselect">
-            <option value="">Todas as etapas</option>
-            {PRODUCTION_STAGES.map((stage) => (
-              <option key={stage.id} value={stage.id}>{stage.label}</option>
-            ))}
-          </select>
-          <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="hselect">
-            <option value="">Todas prioridades</option>
-            <option value="alta">Alta</option>
-            <option value="media">Média</option>
-            <option value="baixa">Baixa</option>
-          </select>
-          <select value={materialFilter} onChange={(e) => setMaterialFilter(e.target.value)} className="hselect">
-            <option value="">Todos materiais</option>
-            {Object.entries(MATERIAL_STATUS_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
-          <select value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)} className="hselect">
-            <option value="">Todos os responsáveis</option>
-            {owners.map((owner) => (
-              <option key={owner} value={owner}>{owner}</option>
-            ))}
-          </select>
-        </div>
+        <p className="self-center text-xs text-hagav-light whitespace-nowrap">
+          {numeros.abertas} {numeros.abertas === 1 ? 'aberta' : 'abertas'}
+          {numeros.atrasadas > 0 && <span className="text-red-300"> · {numeros.atrasadas} {numeros.atrasadas === 1 ? 'atrasada' : 'atrasadas'}</span>}
+          {numeros.travadas > 0 && <span className="text-amber-300"> · {numeros.travadas} {numeros.travadas === 1 ? 'travada' : 'travadas'}</span>}
+        </p>
       </div>
 
-      {loadError && <p className="text-xs text-red-300 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{loadError}</p>}
-      {feedback && <p className="text-xs text-hagav-light bg-hagav-surface border border-hagav-border rounded-lg px-3 py-2">{feedback}</p>}
+      {erro && <p className="text-xs text-red-300 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{erro}</p>}
+      {aviso && (
+        <p role="status" className="fixed bottom-5 right-5 z-50 text-xs text-hagav-white bg-hagav-card border border-hagav-gold/40 rounded-lg px-3 py-2 shadow-lg">{aviso}</p>
+      )}
 
-      {loading ? (
-        <div className="flex-1 flex items-center justify-center"><RefreshCw className="animate-spin text-hagav-gold" /></div>
+      {carregando ? (
+        <div className="py-20 flex justify-center"><RefreshCw className="animate-spin text-hagav-gold" /></div>
       ) : jobs.length === 0 ? (
-        <ProductionEmptyState title="Nenhuma demanda em produção" description="Ao aprovar um orçamento, a demanda aparecerá automaticamente aqui." />
-      ) : filteredJobs.length === 0 ? (
-        <ProductionEmptyState title="Nada encontrado nos filtros" description="Ajuste busca, etapa, prioridade, materiais ou responsável para voltar ao mapa da produção." />
+        <div className="hcard p-10 text-center space-y-2">
+          <ClipboardList size={22} className="mx-auto text-hagav-gray" />
+          <p className="text-sm text-hagav-light">Nenhuma demanda ainda</p>
+          <p className="text-xs text-hagav-gray">Quando um orçamento for aprovado, a demanda aparece aqui.</p>
+        </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-          <ProductionList
-            jobs={filteredJobs}
-            selectedId={selectedJob?.id}
-            onSelect={setSelected}
-            onEdit={setEditing}
-            onStatusChange={changeStatus}
-          />
+        <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-3 items-start">
+          {COLUNAS.map((coluna, indice) => {
+            const itens = visiveis
+              .filter((j) => (COLUNA_DA_ETAPA[j.status] ?? 0) === indice)
+              .sort((a, b) => (atrasada(b) - atrasada(a)) || String(a.prazo_em || '9').localeCompare(String(b.prazo_em || '9')));
+            return (
+              <section key={coluna.id} className="hcard p-3 space-y-3" aria-label={coluna.titulo}>
+                <h2 className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-hagav-light">
+                  {coluna.titulo}
+                  <span className="text-hagav-gray font-normal">{itens.length}</span>
+                </h2>
+                {itens.length ? (
+                  <ul className="space-y-2">
+                    {itens.map((job) => (
+                      <CartaoDemanda key={job.id} job={job} coluna={indice} onAbrir={setEditando} onMover={mover} />
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-[11px] text-hagav-gray py-4 text-center">Nada aqui</p>
+                )}
+                {indice === 0 && numeros.travadas > 0 && (
+                  <p className="flex items-center gap-1.5 text-[11px] text-amber-300"><AlertTriangle size={12} /> Travadas ficam aqui até chegar o que falta.</p>
+                )}
+              </section>
+            );
+          })}
         </div>
       )}
 
-      {editing && (
-        <ProductionEditor job={editing} onClose={() => setEditing(null)} onSaved={saveLocal} />
-      )}
+      {editando && <EditorDemanda job={editando} onClose={() => setEditando(null)} onSaved={salvarLocal} />}
     </div>
   );
 }

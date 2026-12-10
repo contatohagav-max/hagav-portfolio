@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Archive, Search, RefreshCw, FileText, ClipboardList, Plus, UserPlus, UsersRound } from 'lucide-react';
+import { Archive, Search, RefreshCw, FileText, ClipboardList, Plus, UserPlus, UsersRound, SlidersHorizontal } from 'lucide-react';
 import OrcamentosTable from '@/components/orcamentos/OrcamentosTable';
 import OrcamentoDrawer from '@/components/orcamentos/OrcamentoDrawer';
 import EmptyState from '@/components/ui/EmptyState';
@@ -124,9 +124,12 @@ export default function OrcamentosPage() {
   const [statusOrc, setStatusOrc] = useState(searchParams.get('status_orcamento') || '');
   const [urgencia, setUrgencia] = useState(searchParams.get('urgencia') || '');
   const [prioridade, setPrioridade] = useState(searchParams.get('prioridade') || '');
+  // Filtros menos usados ficam recolhidos; abrem sozinhos se vierem pelo link (ex.: do Inicio)
+  const [maisFiltros, setMaisFiltros] = useState(() => ['urgencia', 'prioridade', 'incompleto'].some((k) => searchParams.get(k)));
   const [incompletoOnly, setIncompletoOnly] = useState(searchParams.get('incompleto') === '1');
   const [abertosOnly, setAbertosOnly] = useState(searchParams.get('abertos') !== '0');
   const [showArchived, setShowArchived] = useState(false);
+  const filtrosAvancadosAtivos = [urgencia, prioridade, incompletoOnly, showArchived].filter(Boolean).length;
 
   useEffect(() => {
     setSearch(searchParams.get('search') || '');
@@ -357,9 +360,9 @@ export default function OrcamentosPage() {
         </div>
       )}
 
-      <div className="hcard p-3.5 md:p-4">
-        <div className="grid grid-cols-1 md:grid-cols-[minmax(240px,1fr)_repeat(3,minmax(0,180px))] gap-2">
-          <div className="relative">
+      <div className="hcard p-3.5 md:p-4 space-y-2.5">
+        <div className="flex flex-wrap gap-2">
+          <div className="relative flex-1 min-w-[220px]">
             <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-hagav-gray pointer-events-none" />
             <input
               type="text"
@@ -377,48 +380,61 @@ export default function OrcamentosPage() {
             ))}
           </select>
 
-          <select value={urgencia} onChange={(e) => setUrgencia(e.target.value)} className="hselect">
-            <option value="">Urgência</option>
-            <option value="alta">Alta</option>
-            <option value="media">Média</option>
-            <option value="baixa">Baixa</option>
-          </select>
-
-          <select value={prioridade} onChange={(e) => setPrioridade(e.target.value)} className="hselect">
-            <option value="">Prioridade</option>
-            <option value="alta">Alta</option>
-            <option value="media">Média</option>
-            <option value="baixa">Baixa</option>
-          </select>
-        </div>
-
-        <div className="mt-2.5 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setIncompletoOnly((prev) => !prev)}
-            className={`btn-ghost btn-sm ${incompletoOnly ? 'border-hagav-gold/40 text-hagav-gold' : ''}`}
-          >
-            <ClipboardList size={12} />
-            Campos incompletos
-          </button>
-
           <button
             type="button"
             onClick={() => setAbertosOnly((prev) => !prev)}
             className={`btn-ghost btn-sm ${abertosOnly ? 'border-hagav-gold/40 text-hagav-gold' : ''}`}
           >
-            Orçamentos ativos
+            Só em negociação
           </button>
 
           <button
             type="button"
-            onClick={() => setShowArchived((prev) => !prev)}
-            className={`btn-ghost btn-sm ${showArchived ? 'border-hagav-gold/40 text-hagav-gold' : ''}`}
+            onClick={() => setMaisFiltros((v) => !v)}
+            aria-expanded={maisFiltros}
+            className={`btn-ghost btn-sm ${filtrosAvancadosAtivos ? 'border-hagav-gold/40 text-hagav-gold' : ''}`}
           >
-            <Archive size={12} />
-            Mostrar arquivados
+            <SlidersHorizontal size={12} />
+            {maisFiltros ? 'Menos filtros' : 'Mais filtros'}
+            {filtrosAvancadosAtivos > 0 && <span className="text-[11px]">({filtrosAvancadosAtivos})</span>}
           </button>
         </div>
+
+        {maisFiltros && (
+          <div className="flex flex-wrap gap-2">
+            <select value={urgencia} onChange={(e) => setUrgencia(e.target.value)} className="hselect">
+              <option value="">Urgência</option>
+              <option value="alta">Alta</option>
+              <option value="media">Média</option>
+              <option value="baixa">Baixa</option>
+            </select>
+
+            <select value={prioridade} onChange={(e) => setPrioridade(e.target.value)} className="hselect">
+              <option value="">Prioridade</option>
+              <option value="alta">Alta</option>
+              <option value="media">Média</option>
+              <option value="baixa">Baixa</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={() => setIncompletoOnly((prev) => !prev)}
+              className={`btn-ghost btn-sm ${incompletoOnly ? 'border-hagav-gold/40 text-hagav-gold' : ''}`}
+            >
+              <ClipboardList size={12} />
+              Campos incompletos
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowArchived((prev) => !prev)}
+              className={`btn-ghost btn-sm ${showArchived ? 'border-hagav-gold/40 text-hagav-gold' : ''}`}
+            >
+              <Archive size={12} />
+              Mostrar arquivados
+            </button>
+          </div>
+        )}
       </div>
 
       {loadError && (

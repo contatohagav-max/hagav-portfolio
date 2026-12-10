@@ -900,7 +900,7 @@ export default function MetasEmpresaPage() {
     <div className="space-y-5 animate-fade-in">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="page-title">Metas da empresa</h1>
+          <h1 className="page-title">Metas e reservas</h1>
           <p className="page-subtitle">Planeje reservas, investimentos, equipamentos e evolução dos sócios.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

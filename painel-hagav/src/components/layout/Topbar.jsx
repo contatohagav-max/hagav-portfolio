@@ -1,29 +1,13 @@
 ﻿'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
-import { Bell, ChevronDown, LogOut, Menu, Search, Shield, User } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Bell, ChevronDown, LogOut, Menu, Shield, User } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { roleLabel } from '@/lib/auth';
 import { fetchNotifications, markNotificationsRead } from '@/lib/prospeccao-repository';
 import { fmtRelative } from '@/lib/utils';
-
-function parseScopedSearch(raw) {
-  const value = String(raw || '').trim();
-  if (!value) return null;
-
-  const match = value.match(/^(lead|leads|orcamento|orcamentos|orc|cliente|clientes)\s*:\s*(.+)$/i);
-  if (!match) return null;
-
-  const scope = String(match[1] || '').toLowerCase();
-  const query = String(match[2] || '').trim();
-  if (!query) return null;
-
-  if (scope === 'lead' || scope === 'leads') return { targetBase: '/leads', query };
-  if (scope === 'orcamento' || scope === 'orcamentos' || scope === 'orc') return { targetBase: '/orcamentos', query };
-  if (scope === 'cliente' || scope === 'clientes') return { targetBase: '/clientes', query };
-  return null;
-}
+import BuscaGlobal from '@/components/layout/BuscaGlobal';
 
 function NotificationBell({ enabled }) {
   const router = useRouter();
@@ -123,11 +107,8 @@ function NotificationBell({ enabled }) {
 }
 
 export default function Topbar({ onMenuClick }) {
-  const router = useRouter();
-  const pathname = usePathname();
   const { session, actor, logout, can } = useAuth();
   const canSeeNotifications = typeof can === 'function' && can('readProspeccao');
-  const [searchVal, setSearchVal] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
 
@@ -142,49 +123,17 @@ export default function Topbar({ onMenuClick }) {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  function handleGlobalSearch(event) {
-    event.preventDefault();
-    const query = String(searchVal || '').trim();
-    if (!query) return;
-
-    const scoped = parseScopedSearch(query);
-    if (scoped) {
-      router.push(`${scoped.targetBase}?search=${encodeURIComponent(scoped.query)}`);
-      return;
-    }
-
-    const targetBase = pathname?.startsWith('/orcamentos')
-      ? '/orcamentos'
-      : pathname?.startsWith('/clientes')
-        ? '/clientes'
-        : '/leads';
-    router.push(`${targetBase}?search=${encodeURIComponent(query)}`);
-  }
-
   return (
     <header className="h-16 flex items-center gap-3 px-4 lg:px-6 bg-hagav-dark/95 border-b border-hagav-border shrink-0 backdrop-blur-md">
       <button
         onClick={onMenuClick}
+        aria-label="Abrir menu"
         className="lg:hidden text-hagav-gray hover:text-hagav-white p-2 rounded-lg hover:bg-hagav-muted/30 transition-colors"
       >
         <Menu size={18} />
       </button>
 
-      <form onSubmit={handleGlobalSearch} className="flex-1 max-w-xl relative">
-        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-hagav-gray pointer-events-none" />
-        <input
-          type="text"
-          placeholder="Buscar e filtrar (use lead, orc, cliente)"
-          value={searchVal}
-          onChange={(event) => setSearchVal(event.target.value)}
-          className="hinput w-full pl-8 text-sm"
-        />
-      </form>
-
-      <div className="hidden md:flex items-center gap-2 rounded-full border border-hagav-border bg-hagav-surface/60 px-3 py-1.5">
-        <Shield size={13} className="text-hagav-gold" />
-        <span className="text-[10px] uppercase tracking-[0.22em] text-hagav-gold">{roleLabel(role)}</span>
-      </div>
+      <BuscaGlobal />
 
       <NotificationBell enabled={canSeeNotifications} />
 

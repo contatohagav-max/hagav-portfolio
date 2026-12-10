@@ -1,5 +1,6 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownCircle,
@@ -798,7 +799,13 @@ export default function FinanceiroPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [feedback, setFeedback] = useState('');
-  const [search, setSearch] = useState('');
+  const searchParams = useSearchParams();
+  const [search, setSearch] = useState(searchParams.get('search') || '');
+  // A busca do topo abre esta pagina ja filtrada (?search=...)
+  useEffect(() => {
+    const vindo = searchParams.get('search');
+    if (vindo) setSearch(vindo);
+  }, [searchParams]);
   const [tipo, setTipo] = useState('');
   const [status, setStatus] = useState('');
   const [naturezaFilter, setNaturezaFilter] = useState('');

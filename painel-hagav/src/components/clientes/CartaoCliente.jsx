@@ -99,7 +99,7 @@ export function ResumoCliente({ row, badge, email: emailContrato, demandas = [],
           <a href={`mailto:${email}`} className="btn-ghost btn-sm"><Mail size={13} /> {email}</a>
         )}
         {abertas.length > 0 && (
-          <a href={`/admin/producao/?search=${encodeURIComponent(row.nome || '')}`} className="btn-ghost btn-sm">
+          <a href={`/admin/producao/?cliente=${encodeURIComponent(row.nome || '')}`} className="btn-ghost btn-sm">
             <ClipboardList size={13} /> Ver demandas
           </a>
         )}

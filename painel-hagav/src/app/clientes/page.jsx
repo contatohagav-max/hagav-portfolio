@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import ContractPreview from '@/components/clientes/ContractPreview';
 import { CartaoCliente, ResumoCliente } from '@/components/clientes/CartaoCliente';
+import ClickUpCliente from '@/components/clientes/ClickUpCliente';
+import { demandasDoQuadro, lerEstadoClickUp, linksDoJob } from '@/lib/clickup';
 import {
   AbasCliente,
   ArquivosCliente,
@@ -502,6 +504,9 @@ export default function ClientesPage() {
   // Padrao: so clientes ativos. "Todos" inclui encerrados e arquivados.
   const [visao, setVisao] = useState('ativos');
   const [jobsPorCliente, setJobsPorCliente] = useState({});
+  const [apoioPorCliente, setApoioPorCliente] = useState({});
+  const [versaoJobs, setVersaoJobs] = useState(0);
+  const [estadoClickUp, setEstadoClickUp] = useState(null);
   const [financeiroPorCliente, setFinanceiroPorCliente] = useState({});
   const [entradasPorCliente, setEntradasPorCliente] = useState({});
   // Fichas salvas nesta visita (sobrepoem a copia da lista ate o proximo carregamento).
@@ -570,11 +575,17 @@ export default function ClientesPage() {
       fetchFinancialEntries({ tipo: 'receber', limit: 5000 }).catch(() => []),
     ]).then(([jobs, entradas]) => {
       if (!ativo) return;
+      // Demandas que contam (sem tarefas de apoio nem a demanda do contrato de quem ja tem ClickUp).
       const porJob = {};
-      (jobs || []).forEach((job) => {
+      demandasDoQuadro(jobs).forEach((job) => {
         if (!job.deal_id) return;
         (porJob[job.deal_id] ||= []).push(job);
       });
+      const porApoio = {};
+      (jobs || []).forEach((job) => {
+        if (job.apoio && job.deal_id && job.status !== 'arquivado') (porApoio[job.deal_id] ||= []).push(job);
+      });
+      setApoioPorCliente(porApoio);
       const porFin = {};
       const porEntradas = {};
       (entradas || []).forEach((e) => {
@@ -590,7 +601,13 @@ export default function ClientesPage() {
       setEntradasPorCliente(porEntradas);
     });
     return () => { ativo = false; };
-  }, []);
+  }, [versaoJobs]);
+
+  useEffect(() => {
+    let ativo = true;
+    lerEstadoClickUp().then((dados) => { if (ativo) setEstadoClickUp(dados); }).catch(() => null);
+    return () => { ativo = false; };
+  }, [versaoJobs]);
 
   useEffect(() => {
     if (!selected) return;
@@ -652,11 +669,25 @@ export default function ClientesPage() {
       itens.push({ id: 'contrato-pdf', nome: 'Contrato (PDF)', url: selected.contrato_link_pdf, origem: 'Gerado no painel' });
     }
     (jobsPorCliente[selected.id] || []).forEach((job) => {
+      if (job.origem === 'clickup') return; // cada tarefa do ClickUp tem os links no proprio cartao em Demandas
       const pasta = normalizarLink(job.pasta_materiais);
       if (pasta) itens.push({ id: `job-${job.id}`, nome: `Materiais: ${job.titulo || job.servico || 'demanda'}`, url: pasta, origem: 'Demandas' });
     });
+    // Tarefas de apoio do ClickUp (briefing, upload de brutos, pasta do Drive, planilha).
+    (apoioPorCliente[selected.id] || []).forEach((job) => {
+      linksDoJob(job).forEach((link, i) => {
+        itens.push({ id: `apoio-${job.id}-${i}`, nome: `${job.titulo}: ${link.rotulo}`, url: link.url, origem: 'ClickUp' });
+      });
+    });
     return itens;
-  }, [selected, jobsPorCliente]);
+  }, [selected, jobsPorCliente, apoioPorCliente]);
+
+  function clienteLigadoAoClickUp(patch) {
+    if (!selected) return;
+    setSelected((atual) => (atual ? { ...atual, ...patch } : atual));
+    setRows((prev) => prev.map((item) => (item.id === selected.id ? { ...item, ...patch } : item)));
+    setVersaoJobs((v) => v + 1);
+  }
 
   function trocarAbaCliente(aba) {
     setAbaCliente(aba);
@@ -1378,6 +1409,12 @@ export default function ClientesPage() {
                     situacao={situacaoFicha(fichaAtual)}
                     semNota={semNotaAtual}
                     onAba={trocarAbaCliente}
+                  />
+                  <ClickUpCliente
+                    row={selected}
+                    estado={estadoClickUp}
+                    demandas={jobsPorCliente[selected.id] || []}
+                    onLigado={clienteLigadoAoClickUp}
                   />
                   <SobreCliente ficha={fichaAtual} salvando={salvandoFicha} onSalvar={salvarFicha} />
                 </>

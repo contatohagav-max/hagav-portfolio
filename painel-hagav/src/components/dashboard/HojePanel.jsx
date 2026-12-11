@@ -20,6 +20,7 @@ import { fetchClientesContratos, fetchFinancialEntries, fetchProductionJobs } fr
 import { fetchCompanyGoalsBundle } from '@/lib/goals-repository';
 import { fetchDrafts, fetchQuerConversarCount } from '@/lib/prospeccao-repository';
 import { montarContabilidade } from '@/lib/contabilidade';
+import { demandasDoQuadro } from '@/lib/clickup';
 
 const NIVEIS = {
   critico: { icone: XOctagon, cor: '#d03b3b', rotulo: 'Urgente' },
@@ -78,13 +79,13 @@ async function carregarItens(can) {
   }
 
   if (can('readProducao')) {
-    fontes.push(fetchProductionJobs({ limit: 1000 }).then((jobs) => {
-      const atrasadas = (jobs || []).filter((j) => {
+    fontes.push(fetchProductionJobs({ limit: 3000 }).then((jobs) => {
+      const atrasadas = demandasDoQuadro(jobs).filter((j) => {
         if (!j.prazo_em || ['entregue', 'arquivado'].includes(j.status)) return false;
         const prazo = new Date(j.prazo_em).getTime();
         return Number.isFinite(prazo) && prazo < Date.now();
       });
-      if (atrasadas.length) itens.push({ nivel: 'critico', icone: Clapperboard, titulo: `${atrasadas.length} ${atrasadas.length === 1 ? 'entrega atrasada' : 'entregas atrasadas'} nas demandas`, detalhe: atrasadas.slice(0, 3).map((j) => j.cliente_nome || j.titulo || 'Demanda').join(', '), href: '/producao' });
+      if (atrasadas.length) itens.push({ nivel: 'critico', icone: Clapperboard, titulo: `${atrasadas.length} ${atrasadas.length === 1 ? 'entrega atrasada' : 'entregas atrasadas'} nas demandas`, detalhe: atrasadas.slice(0, 3).map((j) => (j.codigo ? `${j.codigo} ${j.titulo}` : j.cliente_nome || j.titulo || 'Demanda')).join(', '), href: '/producao' });
     }));
   }
 

@@ -1,7 +1,7 @@
 // Chat do robo de prospeccao, dentro da aba Prospeccao do painel.
 // POST /api/prospeccao-chat  { texto: string }
-// - Guarda o recado da equipe em automation_runs (tipo chat_prospeccao) para o robo ler na proxima rodada.
-// - Se houver ANTHROPIC_API_KEY no Cloudflare, responde na hora com base nos numeros da prospeccao.
+// - Guarda o recado da equipe em automation_runs (tipo chat_prospeccao).
+// - Responde na hora com IA quando disponível ou com um diagnóstico determinístico do estado atual.
 // Acesso: sessao do painel com perfil admin ou comercial.
 
 import Anthropic from '@anthropic-ai/sdk';
@@ -19,8 +19,8 @@ O que você faz a cada 3 horas: procura pessoas com chance de contratar edição
 Como responder:
 - Português do Brasil, frases curtas, sem jargão. Até umas 150 palavras, a menos que peçam detalhes.
 - Use os números da prospecção abaixo. Não invente pessoas, números ou resultados.
-- Se o recado for um pedido para as próximas buscas (ex.: "foca em agências de tráfego", "evita nicho X"), confirme em uma frase o que vai mudar e diga que vale a partir da próxima rodada.
-- Se perguntarem algo que só uma busca nova responde, diga que entra na próxima rodada.
+- Responda agora. Diferencie o que está registrado da última rodada de uma busca nova realmente executada.
+- Nunca diga que pesquisou uma fonte nesta mensagem se o executor externo não tiver retornado resultados.
 - Termine, quando fizer sentido, com o próximo passo concreto para os sócios (ex.: "3 pessoas esperando resposta: abra Querem conversar").`;
 
 function limpar(valor, max) {
@@ -87,13 +87,27 @@ async function contexto(config) {
     .reverse()
     .map((c) => `${c.metricas?.autor === 'equipe' ? 'Sócios' : 'Robô'}: ${limpar(c.resumo, 600)}`)
     .join('\n');
-  return [
+  const ultimaRodada = (conversa || []).find((c) => c.tipo === 'prospeccao') || null;
+  return {
+    texto: [
     `Prospects por situação: ${JSON.stringify(porStatus)}`,
     `Prospects por fonte: ${JSON.stringify(porFonte)}`,
     `Mensagens esperando aprovação: ${(rascunhos || []).length}`,
     `Querem conversar agora: ${querem.length ? querem.join(', ') : 'ninguém'}`,
     historico ? `Conversa recente:\n${historico}` : 'Sem conversa anterior.',
-  ].join('\n');
+    ].join('\n'),
+    ultimaRodada,
+  };
+}
+
+function respostaSemIA(texto, atual) {
+  const pedidoDeBusca = /\b(procur|pesquis|oportun|encontr|fonte|onde)\w*/i.test(texto);
+  const ultima = atual?.ultimaRodada;
+  const resumo = ultima?.resumo ? `Última rodada registrada: ${limpar(ultima.resumo, 900)}` : 'Ainda não há uma rodada de busca registrada.';
+  if (pedidoDeBusca) {
+    return `Recebi seu pedido agora. Não executei uma busca nova nesta mensagem porque o executor externo de pesquisa ainda não está conectado ao chat. ${resumo}\nO painel continua mostrando apenas prospects já registrados; quando o executor estiver conectado, ele deverá informar explicitamente as fontes acessíveis e as bloqueadas.`;
+  }
+  return `Recebi sua orientação agora. ${resumo}\nPosso analisar o estado registrado e guardar preferências para a operação de prospecção, mas não vou afirmar que uma fonte foi pesquisada sem retorno do executor.`;
 }
 
 export async function onRequestPost(context) {
@@ -137,8 +151,9 @@ export async function onRequestPost(context) {
 
   const apiKey = firstEnvValue(env, ['ANTHROPIC_API_KEY']);
   if (!apiKey) {
-    // Sem chave: o recado fica guardado e o robo responde na proxima rodada.
-    return json({ ok: true, mensagens: [recado], resposta_agora: false });
+    const atual = await contexto(config).catch(() => ({ ultimaRodada: null }));
+    const resposta = await gravar(config, 'robo', respostaSemIA(texto, atual), { resposta_a: recado?.id || null, modo: 'diagnostico_sem_ia' }).catch(() => null);
+    return json({ ok: true, mensagens: [recado, resposta].filter(Boolean), resposta_agora: Boolean(resposta) });
   }
 
   try {
@@ -153,7 +168,7 @@ export async function onRequestPost(context) {
       fallbacks: 'default',
       system: [
         { type: 'text', text: INSTRUCOES },
-        { type: 'text', text: `Situação da prospecção em ${hoje}:\n${numeros}` },
+        { type: 'text', text: `Situação da prospecção em ${hoje}:\n${numeros.texto}` },
       ],
       messages: [{ role: 'user', content: texto }],
     });
@@ -163,7 +178,8 @@ export async function onRequestPost(context) {
     const linha = resposta ? await gravar(config, 'robo', resposta, { resposta_a: recado?.id || null }) : null;
     return json({ ok: true, mensagens: [recado, linha].filter(Boolean), resposta_agora: Boolean(linha) });
   } catch {
-    // A resposta falhou, mas o recado ficou guardado para a proxima rodada.
-    return json({ ok: true, mensagens: [recado], resposta_agora: false });
+    const atual = await contexto(config).catch(() => ({ ultimaRodada: null }));
+    const resposta = await gravar(config, 'robo', respostaSemIA(texto, atual), { resposta_a: recado?.id || null, modo: 'diagnostico_fallback' }).catch(() => null);
+    return json({ ok: true, mensagens: [recado, resposta].filter(Boolean), resposta_agora: Boolean(resposta) });
   }
 }

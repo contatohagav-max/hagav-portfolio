@@ -11,7 +11,6 @@ import {
   Bot,
   CheckCheck,
   ExternalLink,
-  GitBranch,
   Handshake,
   Inbox,
   Instagram,
@@ -28,8 +27,6 @@ import {
 import Modal from '@/components/ui/Modal';
 import EmptyState from '@/components/ui/EmptyState';
 import AprovacaoView, { PainelAprovacao } from '@/components/prospeccao/AprovacaoView';
-import EncanamentoView from '@/components/prospeccao/EncanamentoView';
-import RadarView from '@/components/prospeccao/RadarView';
 import { ChanceBadge, FatoresChance, QuadranteTag } from '@/components/prospeccao/ChanceBadge';
 import PerfilPreview from '@/components/prospeccao/PerfilPreview';
 import ComoAchei from '@/components/prospeccao/ComoAchei';
@@ -97,15 +94,27 @@ function StatusPill({ status }) {
   );
 }
 
-function Kpi({ icon: Icon, label, value, hint, highlight = false }) {
-  return (
-    <div className={classNames('hcard p-4', highlight && 'border-hagav-gold/40')}>
+function Kpi({ icon: Icon, label, value, hint, highlight = false, onClick }) {
+  const content = (
+    <>
       <div className="flex items-center gap-2 text-hagav-gray text-xs uppercase tracking-wider">
         <Icon size={13} className={highlight ? 'text-hagav-gold' : 'text-hagav-gray'} /> {label}
       </div>
       <p className={classNames('text-2xl font-bold mt-2', highlight ? 'text-hagav-gold' : 'text-hagav-white')}>{value}</p>
       {hint && <p className="text-[11px] text-hagav-gray mt-1">{hint}</p>}
-    </div>
+    </>
+  );
+
+  if (!onClick) return <div className={classNames('hcard p-4', highlight && 'border-hagav-gold/40')}>{content}</div>;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={classNames('hcard p-4 text-left w-full hover:border-hagav-gold/40 transition-colors', highlight && 'border-hagav-gold/40')}
+      title={`Ver ${label.toLowerCase()}`}
+    >
+      {content}
+    </button>
   );
 }
 
@@ -553,7 +562,6 @@ export default function ProspeccaoPage() {
   const [tab, setTab] = useState('quer_conversar');
   const [view, setView] = useState('lista');
   const [drafts, setDrafts] = useState([]);
-  const [allProspects, setAllProspects] = useState([]);
   const [search, setSearch] = useState('');
   const [fonteFiltro, setFonteFiltro] = useState('');
   const [prospects, setProspects] = useState([]);
@@ -570,16 +578,14 @@ export default function ProspeccaoPage() {
   const activeTab = PROSPECT_TABS.find((t) => t.key === tab);
 
   const loadSummary = useCallback(async () => {
-    const [countsData, metricsData, notificationsData, runsData, draftsData, allData] = await Promise.all([
+    const [countsData, metricsData, notificationsData, runsData, draftsData] = await Promise.all([
       fetchProspectStatusCounts(),
       fetchProspectMetrics(),
       fetchNotifications(),
       fetchAutomationRuns(),
       fetchDrafts(),
-      fetchProspects({ limit: 2000 }),
     ]);
     setDrafts(draftsData || []);
-    setAllProspects(allData || []);
     setCounts(countsData || {});
     setMetrics(metricsData);
     setNotifications(notificationsData || []);
@@ -704,8 +710,6 @@ export default function ProspeccaoPage() {
             {[
               { key: 'lista', label: 'Lista', curto: 'Lista', icon: Inbox },
               { key: 'robo', label: 'Chat do robô', curto: 'Robô', icon: Bot },
-              { key: 'encanamento', label: 'Encanamento', curto: 'Funil', icon: GitBranch },
-              { key: 'radar', label: 'Radar de chances', curto: 'Radar', icon: Radar },
             ].map((v) => (
               <button
                 key={v.key}
@@ -732,14 +736,15 @@ export default function ProspeccaoPage() {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Kpi icon={Handshake} label="Querem conversar" value={counts.quer_conversar || 0} hint="Esperando a equipe" highlight={(counts.quer_conversar || 0) > 0} />
-        <Kpi icon={Radar} label="Encontrados hoje" value={metrics?.encontradosHoje ?? '—'} hint={drafts.length ? `${drafts.length} esperando sua aprovação` : `${counts.novo || 0} na fila de envio`} highlight={drafts.length > 0 && !(counts.quer_conversar > 0)} />
-        <Kpi icon={Send} label="Enviados hoje" value={metrics?.enviadosHoje ?? '—'} hint={`${counts.em_sequencia || 0} em sequência`} />
+        <Kpi icon={Handshake} label="Querem conversar" value={counts.quer_conversar || 0} hint="Abrir lista de conversas" highlight={(counts.quer_conversar || 0) > 0} onClick={() => abrirAba('quer_conversar')} />
+        <Kpi icon={Radar} label="Encontrados hoje" value={metrics?.encontradosHoje ?? '—'} hint={drafts.length ? `${drafts.length} esperando sua aprovação` : `${counts.novo || 0} na fila de envio`} highlight={drafts.length > 0 && !(counts.quer_conversar > 0)} onClick={() => { setView('lista'); setTab(drafts.length ? 'aprovar' : 'fila'); }} />
+        <Kpi icon={Send} label="Enviados hoje" value={metrics?.enviadosHoje ?? '—'} hint={`${counts.em_sequencia || 0} em sequência`} onClick={() => abrirAba('em_sequencia')} />
         <Kpi
           icon={Inbox}
           label="Taxa de resposta"
           value={metrics ? fmtPercent(metrics.taxaResposta30) : '—'}
           hint={metrics ? `${metrics.responderam30} de ${metrics.abordados30} nos últimos 30 dias` : ''}
+          onClick={() => abrirAba('respondeu')}
         />
       </div>
 
@@ -755,13 +760,6 @@ export default function ProspeccaoPage() {
       )}
 
       {view === 'robo' && <ChatRobo />}
-
-      {view === 'encanamento' && (
-        <EncanamentoView prospects={allProspects} idsComRascunho={idsComRascunho} onAbrirAba={abrirAba} />
-      )}
-      {view === 'radar' && (
-        <RadarView prospects={allProspects} idsComRascunho={idsComRascunho} onAbrirProspect={setSelected} />
-      )}
 
       {view === 'lista' && (
       <>

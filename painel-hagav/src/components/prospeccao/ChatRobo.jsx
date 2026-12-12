@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bot, RefreshCw, Send, UserRound } from 'lucide-react';
-import { enviarRecadoRobo, fetchConversaRobo, proximaRodadaRobo } from '@/lib/prospeccao-repository';
+import { enviarRecadoRobo, fetchConversaRobo } from '@/lib/prospeccao-repository';
 import { classNames, fmtDateTime } from '@/lib/utils';
 
 const SUGESTOES = [
@@ -84,7 +84,7 @@ export default function ChatRobo({ compacto = false, onAbrir }) {
       const data = await enviarRecadoRobo(recado);
       setTexto('');
       setMensagens((atual) => [...atual, ...(data.mensagens || [])]);
-      if (!data.resposta_agora) setAviso(`Anotado. O robô lê e responde na próxima rodada (${proximaRodadaRobo()}).`);
+      if (!data.resposta_agora) setAviso('Mensagem registrada. O executor de buscas ainda não está conectado a este chat.');
     } catch (err) {
       setAviso(err.message);
     } finally {
@@ -101,7 +101,7 @@ export default function ChatRobo({ compacto = false, onAbrir }) {
         <span className="w-8 h-8 shrink-0 rounded-full bg-hagav-gold/15 text-hagav-gold flex items-center justify-center" aria-hidden="true"><Bot size={15} /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-[11px] text-hagav-gray">
-            Robô de prospecção{ultimaDoRobo ? ` · ${fmtDateTime(ultimaDoRobo.iniciado_em)}` : ''} · próxima rodada às {proximaRodadaRobo()}
+            Robô de prospecção{ultimaDoRobo ? ` · ${fmtDateTime(ultimaDoRobo.iniciado_em)}` : ''} · respostas imediatas
           </span>
           <span className="block text-sm text-hagav-light line-clamp-2">
             {ultimaDoRobo?.resumo || 'Ainda não rodou. Abra o chat para dizer onde ele deve procurar.'}
@@ -117,7 +117,7 @@ export default function ChatRobo({ compacto = false, onAbrir }) {
       <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-hagav-border">
         <div>
           <p className="text-sm font-semibold text-hagav-white flex items-center gap-2"><Bot size={15} className="text-hagav-gold" /> Robô de prospecção</p>
-          <p className="text-[11px] text-hagav-gray">Busca a cada 3 horas (8h às 23h) e avisa quando alguém quer conversar. Próxima rodada às {proximaRodadaRobo()}.</p>
+          <p className="text-[11px] text-hagav-gray">Responde agora com o estado conhecido. A busca externa informa as fontes acessíveis e bloqueadas quando o executor estiver conectado.</p>
         </div>
         <button type="button" onClick={carregar} className="btn-ghost btn-sm" aria-label="Atualizar conversa" title="Atualizar">
           <RefreshCw size={13} />
@@ -129,7 +129,7 @@ export default function ChatRobo({ compacto = false, onAbrir }) {
           <li className="text-xs text-hagav-gray">Carregando...</li>
         ) : mensagens.length === 0 ? (
           <li className="text-sm text-hagav-light">
-            Ainda não tem conversa. Diga onde procurar, que tipo de cliente priorizar ou o que evitar. O robô lê antes de cada rodada.
+            Ainda não tem conversa. Peça uma análise, diga onde procurar ou defina o perfil de cliente que deve ser priorizado.
           </li>
         ) : mensagens.map((m) => <Bolha key={m.id} msg={m} />)}
         <li ref={fimRef} aria-hidden="true" />

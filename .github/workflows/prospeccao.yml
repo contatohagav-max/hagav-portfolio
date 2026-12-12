@@ -1,0 +1,34 @@
+name: HAGAV - executor de prospeccao
+
+on:
+  schedule:
+    # Verifica a cada 30 min; o runner respeita a cadencia salva no painel.
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      forcar:
+        description: 'Ignorar a cadencia e executar uma rodada agora'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  prospeccao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Baixar o repositorio
+        uses: actions/checkout@v4
+      - name: Preparar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Executar rodada
+        env:
+          RUN_PROSPECCAO: '1'
+          FORCE_PROSPECCAO: ${{ inputs.forcar || 'false' }}
+          AUTOMATION_API_BASE: https://hagav.com.br/api/automacao
+          AUTOMATION_TOKEN: ${{ secrets.HAGAV_AUTOMATION_TOKEN }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          TZ: America/Sao_Paulo
+        run: node automacoes/prospeccao/runner.mjs

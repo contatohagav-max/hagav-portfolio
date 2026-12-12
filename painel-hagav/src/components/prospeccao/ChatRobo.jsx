@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bot, RefreshCw, Send, UserRound } from 'lucide-react';
-import { enviarRecadoRobo, fetchConversaRobo } from '@/lib/prospeccao-repository';
+import {
+  enviarRecadoRobo,
+  fetchConversaRobo,
+  fetchProspecaoConfig,
+  saveProspecaoConfig,
+} from '@/lib/prospeccao-repository';
 import { classNames, fmtDateTime } from '@/lib/utils';
 
 const SUGESTOES = [
@@ -10,6 +15,12 @@ const SUGESTOES = [
   'Quem tem mais chance de fechar hoje?',
   'Procura quem está pedindo editor no Threads e no Workana',
   'Evita perfis com menos de 5 mil seguidores',
+];
+
+const CADENCIAS = [
+  { value: 30, label: '30 min' },
+  { value: 120, label: '2 horas' },
+  { value: 180, label: '3 horas' },
 ];
 
 function ehEquipe(msg) {
@@ -53,6 +64,8 @@ export default function ChatRobo({ compacto = false, onAbrir }) {
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState('');
+  const [cadenciaMinutos, setCadenciaMinutos] = useState(180);
+  const [salvandoCadencia, setSalvandoCadencia] = useState(false);
   const fimRef = useRef(null);
 
   const carregar = useCallback(async () => {
@@ -72,6 +85,14 @@ export default function ChatRobo({ compacto = false, onAbrir }) {
   }, [carregar]);
 
   useEffect(() => {
+    if (compacto) return undefined;
+    fetchProspecaoConfig()
+      .then((data) => setCadenciaMinutos(Number(data.cadencia_minutos) || 180))
+      .catch(() => null);
+    return undefined;
+  }, [compacto]);
+
+  useEffect(() => {
     if (!compacto) fimRef.current?.scrollIntoView({ block: 'end' });
   }, [mensagens, compacto]);
 
@@ -89,6 +110,22 @@ export default function ChatRobo({ compacto = false, onAbrir }) {
       setAviso(err.message);
     } finally {
       setEnviando(false);
+    }
+  }
+
+  async function alterarCadencia(value, executarAgora = false) {
+    setSalvandoCadencia(true);
+    setAviso('');
+    try {
+      const data = await saveProspecaoConfig({ cadenciaMinutos: value, executarAgora });
+      setCadenciaMinutos(Number(data.cadencia_minutos) || value);
+      setAviso(executarAgora
+        ? 'Pesquisa solicitada. O executor verifica o pedido no próximo ciclo de até 30 minutos.'
+        : `Cadência salva: ${CADENCIAS.find((item) => item.value === value)?.label || `${value} min`}.`);
+    } catch (err) {
+      setAviso(err.message);
+    } finally {
+      setSalvandoCadencia(false);
     }
   }
 
@@ -122,6 +159,36 @@ export default function ChatRobo({ compacto = false, onAbrir }) {
         <button type="button" onClick={carregar} className="btn-ghost btn-sm" aria-label="Atualizar conversa" title="Atualizar">
           <RefreshCw size={13} />
         </button>
+      </div>
+
+      <div className="px-4 py-3 border-b border-hagav-border bg-hagav-surface/40">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold text-hagav-light">Frequência do executor</p>
+            <p className="text-[11px] text-hagav-gray">O executor verifica a agenda a cada 30 minutos e respeita esta escolha.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {CADENCIAS.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => alterarCadencia(item.value)}
+                disabled={salvandoCadencia}
+                className={classNames(
+                  'text-[11px] px-2.5 py-1 rounded-lg border transition-colors',
+                  cadenciaMinutos === item.value
+                    ? 'border-hagav-gold/50 bg-hagav-gold/15 text-hagav-gold'
+                    : 'border-hagav-border text-hagav-light hover:border-hagav-gold/40',
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+            <button type="button" onClick={() => alterarCadencia(cadenciaMinutos, true)} disabled={salvandoCadencia} className="btn-gold btn-sm">
+              {salvandoCadencia ? <RefreshCw size={12} className="animate-spin" /> : null} Solicitar pesquisa agora
+            </button>
+          </div>
+        </div>
       </div>
 
       <ul className="flex-1 overflow-y-auto px-4 py-4 space-y-3" aria-live="polite">

@@ -481,6 +481,25 @@ export async function enviarRecadoRobo(texto) {
   return data;
 }
 
+export async function fetchProspecaoConfig() {
+  const response = await fetch('/api/prospeccao-config', { credentials: 'include' });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.ok) throw new Error(data.message || 'Não foi possível ler a cadência do robô.');
+  return data;
+}
+
+export async function saveProspecaoConfig({ cadenciaMinutos, executarAgora = false } = {}) {
+  const response = await fetch('/api/prospeccao-config', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ cadencia_minutos: cadenciaMinutos, executar_agora: executarAgora }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.ok) throw new Error(data.message || 'Não foi possível salvar a cadência do robô.');
+  return data;
+}
+
 // Proxima rodada do robo, no horario da Bahia (UTC-3, sem horario de verao).
 export function proximaRodadaRobo(agora = new Date()) {
   const horaBahia = (agora.getUTCHours() + 21) % 24 + agora.getUTCMinutes() / 60;

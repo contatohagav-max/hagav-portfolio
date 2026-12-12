@@ -498,7 +498,7 @@ function ActivityPanel({ notifications, runs: todasExecucoes, onMarkAllRead, onO
       <div className="hcard">
         <div className="flex items-center justify-between mb-3">
           <p className="text-sm font-semibold text-hagav-white flex items-center gap-2"><Bell size={14} /> Avisos {unread > 0 && <span className="text-hagav-gold">({unread} novos)</span>}</p>
-          {canManage && unread > 0 && (
+          {canManage && notifications.length > 0 && (
             <button type="button" className="btn-ghost btn-sm" onClick={onMarkAllRead}><CheckCheck size={13} /> Marcar como lidos</button>
           )}
         </div>

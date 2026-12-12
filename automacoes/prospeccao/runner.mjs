@@ -9,8 +9,13 @@ const DEFAULT_CADENCE = 180;
 const MAX_NEW_PROSPECTS = 5;
 const MAX_QUERIES = 10;
 const API_BASE = String(process.env.AUTOMATION_API_BASE || 'https://hagav.com.br/api/automacao').replace(/\/$/, '');
-const TOKEN = process.env.AUTOMATION_TOKEN;
-const TAVILY_KEY = process.env.TAVILY_API_KEY;
+
+function secret(value) {
+  return String(value || '').replace(/[\u0000-\u0020\u007f]/g, '');
+}
+
+const TOKEN = secret(process.env.AUTOMATION_TOKEN);
+const TAVILY_KEY = secret(process.env.TAVILY_API_KEY);
 const TIMEZONE = process.env.TZ || 'America/Sao_Paulo';
 
 const QUERIES = [

@@ -368,6 +368,27 @@ export async function markDraftSentManually(prospect, mensagem, edicao = {}) {
   });
 }
 
+// Envia uma mensagem WhatsApp aprovada pelo painel. O provedor e acionado somente por esta acao explicita.
+export async function sendWhatsAppDraft(prospect, mensagem, edicao = {}) {
+  const response = await fetch('/api/prospeccao-whatsapp', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      prospect_id: prospect?.id,
+      message_id: mensagem?.id,
+      corpo: typeof edicao?.corpo === 'string' ? edicao.corpo : undefined,
+    }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.ok) {
+    const error = new Error(data.message || 'Não foi possível enviar pelo WhatsApp.');
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
 export async function saveDraftText(mensagem, { assunto, corpo } = {}) {
   const client = requireClient();
   const patch = {};

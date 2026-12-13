@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Check, Copy, Eye, Instagram, Mail, Send, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { Check, Copy, Eye, Instagram, Mail, MessageCircle, Send, ThumbsDown, ThumbsUp } from 'lucide-react';
 import EmptyState from '@/components/ui/EmptyState';
 import { ChanceBadge, QuadranteTag } from '@/components/prospeccao/ChanceBadge';
 import { calcularChance } from '@/lib/prospeccao-chance';
@@ -11,6 +11,7 @@ import {
   markDraftSentManually,
   reagendarRascunhos,
   rejectProspect,
+  sendWhatsAppDraft,
 } from '@/lib/prospeccao-repository';
 import { classNames } from '@/lib/utils';
 
@@ -39,7 +40,8 @@ export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
   const [copiado, setCopiado] = useState('');
 
   const emails = mensagens.filter((m) => m.canal === 'email');
-  const manuais = mensagens.filter((m) => m.canal !== 'email');
+  const whatsapps = mensagens.filter((m) => m.canal === 'whatsapp');
+  const manuais = mensagens.filter((m) => m.canal !== 'email' && m.canal !== 'whatsapp');
   const agenda = reagendarRascunhos(emails);
 
   const texto = (m, campo) => (edicoes[m.id]?.[campo] ?? m[campo] ?? '');
@@ -65,6 +67,13 @@ export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
     () => markDraftSentManually(prospect, m, edicoes[m.id]),
     `DM para ${prospect.nome} marcada como enviada. Se a pessoa responder, use "Registrar resposta".`,
   );
+  const enviarWhatsApp = (m) => {
+    if (!window.confirm(`Enviar esta mensagem pelo WhatsApp para ${prospect.nome}?`)) return;
+    return executar(
+      () => sendWhatsAppDraft(prospect, m, edicoes[m.id]),
+      `Mensagem para ${prospect.nome} enviada pelo WhatsApp.`,
+    );
+  };
   const reprovar = (motivo) => executar(
     () => rejectProspect(prospect, motivo),
     `${prospect.nome} reprovado (${motivo}). A busca dos próximos dias evita perfis parecidos.`,
@@ -105,6 +114,36 @@ export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
                 disabled={!canManage || busy}
                 aria-label="Texto do email"
               />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {whatsapps.length > 0 && (
+        <div className="space-y-3">
+          <p className="text-[11px] uppercase tracking-wider text-hagav-gray">WhatsApp ({whatsapps.length} {whatsapps.length === 1 ? 'mensagem' : 'mensagens'})</p>
+          {[...whatsapps].sort((a, b) => Number(a.etapa || 1) - Number(b.etapa || 1)).map((m) => (
+            <div key={m.id} className="rounded-xl border border-hagav-border bg-hagav-surface p-3 space-y-2">
+              <p className="text-[11px] text-hagav-gray">Mensagem pronta para envio após sua aprovação</p>
+              <textarea
+                className="hinput w-full text-sm leading-relaxed"
+                rows={linhas(texto(m, 'corpo'), 4)}
+                value={texto(m, 'corpo')}
+                onChange={(e) => editar(m, 'corpo', e.target.value)}
+                disabled={!canManage || busy}
+                aria-label="Texto da mensagem de WhatsApp"
+              />
+              {canManage && (
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="btn-ghost btn-sm" onClick={() => copiar(m)} disabled={busy}>
+                    {copiado === m.id ? <Check size={13} /> : <Copy size={13} />} {copiado === m.id ? 'Copiado' : 'Copiar texto'}
+                  </button>
+                  <button type="button" className="btn-gold btn-sm" onClick={() => enviarWhatsApp(m)} disabled={busy || !prospect.whatsapp}>
+                    <MessageCircle size={13} /> {busy ? 'Enviando...' : 'Enviar pelo WhatsApp'}
+                  </button>
+                </div>
+              )}
+              {!prospect.whatsapp && <p className="text-xs text-amber-200">Cadastre um WhatsApp válido neste prospect para habilitar o envio.</p>}
             </div>
           ))}
         </div>
@@ -181,7 +220,8 @@ function iniciais(nome) {
 function CartaoPessoa({ item, onAbrir }) {
   const { prospect, mensagens, info } = item;
   const emails = mensagens.filter((m) => m.canal === 'email').length;
-  const dms = mensagens.filter((m) => m.canal !== 'email').length;
+  const whatsapps = mensagens.filter((m) => m.canal === 'whatsapp').length;
+  const dms = mensagens.filter((m) => m.canal !== 'email' && m.canal !== 'whatsapp').length;
   return (
     <button
       type="button"
@@ -213,6 +253,11 @@ function CartaoPessoa({ item, onAbrir }) {
         {dms > 0 && (
           <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border border-hagav-border text-hagav-light">
             <Instagram size={11} aria-hidden="true" /> DM
+          </span>
+        )}
+        {whatsapps > 0 && (
+          <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border border-hagav-border text-hagav-light">
+            <MessageCircle size={11} aria-hidden="true" /> WhatsApp
           </span>
         )}
       </span>

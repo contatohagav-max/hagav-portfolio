@@ -53,11 +53,6 @@ export const PROSPECT_TABS = [
   { key: 'respondeu', label: 'Responderam', statuses: ['respondeu'] },
   { key: 'em_sequencia', label: 'Em sequência', statuses: ['em_sequencia'] },
   { key: 'fila', label: 'Na fila', statuses: ['novo'] },
-  {
-    key: 'encerrados',
-    label: 'Encerrados',
-    statuses: ['convertido', 'nao_agora', 'sem_interesse', 'sem_resposta', 'descartado', 'descadastrado'],
-  },
 ];
 
 const STOP_SEQUENCE_STATUSES = new Set([

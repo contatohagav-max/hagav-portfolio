@@ -120,7 +120,9 @@ export default function ChatRobo({ compacto = false, onAbrir }) {
       const data = await saveProspecaoConfig({ cadenciaMinutos: value, executarAgora });
       setCadenciaMinutos(Number(data.cadencia_minutos) || value);
       setAviso(executarAgora
-        ? 'Pesquisa solicitada. O executor verifica o pedido no próximo ciclo de até 30 minutos.'
+        ? (data.disparada_agora
+          ? 'Pesquisa iniciada agora. O resultado aparecerá no chat assim que a rodada terminar.'
+          : 'Pedido de pesquisa registrado.')
         : `Cadência salva: ${CADENCIAS.find((item) => item.value === value)?.label || `${value} min`}.`);
     } catch (err) {
       setAviso(err.message);

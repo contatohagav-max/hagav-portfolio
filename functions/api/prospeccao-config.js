@@ -1,10 +1,38 @@
 // Configuracao segura da cadencia do executor de prospeccao.
 // A preferencia fica em automation_runs para nao exigir uma migration nova nesta etapa.
 
-import { authenticateRequest, getSupabaseConfig, json } from '../_utils/admin-auth.js';
+import { authenticateRequest, firstEnvValue, getSupabaseConfig, json } from '../_utils/admin-auth.js';
 
 const CADENCIAS_VALIDAS = [30, 120, 180];
 const CADENCIA_PADRAO = 180;
+const GITHUB_REPOSITORY = 'contatohagav-max/hagav-portfolio';
+const GITHUB_WORKFLOW = 'prospeccao.yml';
+const GITHUB_REF = 'main';
+
+async function dispararWorkflowProspecao(env) {
+  const token = firstEnvValue(env, ['HAGAV_GITHUB_ACTIONS_TOKEN']);
+  if (!token) throw new Error('github_actions_token_missing');
+
+  const response = await fetch(
+    `https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/${GITHUB_WORKFLOW}/dispatches`,
+    {
+      method: 'POST',
+      headers: {
+        accept: 'application/vnd.github+json',
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        'user-agent': 'HAGAV-prospeccao',
+        'x-github-api-version': '2022-11-28',
+      },
+      body: JSON.stringify({
+        ref: GITHUB_REF,
+        inputs: { forcar: 'true' },
+      }),
+    },
+  );
+
+  if (!response.ok) throw new Error(`github_dispatch_${response.status}`);
+}
 
 async function supabase(config, path, { method = 'GET', body, prefer } = {}) {
   const headers = {
@@ -90,6 +118,7 @@ export async function onRequestPost(context) {
     });
 
     let solicitadaAgora = false;
+    let disparadaAgora = false;
     if (body?.executar_agora === true) {
       await supabase(result.config, 'automation_runs', {
         method: 'POST',
@@ -103,8 +132,23 @@ export async function onRequestPost(context) {
         },
       });
       solicitadaAgora = true;
+      try {
+        await dispararWorkflowProspecao(context.env);
+        disparadaAgora = true;
+      } catch {
+        return json({
+          ok: false,
+          error: 'executor_nao_disparado',
+          message: 'Não foi possível iniciar a pesquisa agora. Configure o secret HAGAV_GITHUB_ACTIONS_TOKEN no Cloudflare com permissão para executar workflows.',
+        }, 503);
+      }
     }
-    return json({ ok: true, cadencia_minutos: cadence, solicitada_agora: solicitadaAgora });
+    return json({
+      ok: true,
+      cadencia_minutos: cadence,
+      solicitada_agora: solicitadaAgora,
+      disparada_agora: disparadaAgora,
+    });
   } catch {
     return json({ ok: false, error: 'nao foi possivel salvar a cadencia' }, 502);
   }

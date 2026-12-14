@@ -61,14 +61,38 @@ assert.equal(candidate.sinais.qualificacao.pontuacao, candidate.score);
 assert.equal(candidate.sinais.qualificacao.capacidade_de_pagar_2000_comprovada, false);
 assert.equal(candidate.sinais.oportunidade.servico_recomendado, 'Criativos de campanha e vídeos de lançamento');
 assert.match(candidate.mensagens[0].corpo, /recorrente/);
+assert.match(candidate.mensagens[0].corpo, /Dermatologia, clínica e cursos/);
 assert.match(candidate.resumo, /não é comprovado/);
 
 const creatorCandidate = candidateFromResult({
   title: 'Canal de culinária com cursos online',
-  content: 'Empresa de gastronomia com curso online, turma aberta, Reels semanais, anúncios ativos e programa recorrente.',
+  content: 'Marca própria de gastronomia com loja online, curso online, turma aberta, Reels semanais, anúncios ativos e programa recorrente.',
   url: 'https://www.instagram.com/cozinha.da.ana/',
 }, { provider: 'tavily', nicho: 'Empresários e especialistas' });
 assert.equal(creatorCandidate?.perfil, 'criador');
+
+const agencyPage = {
+  title: 'Marketing e Tráfego Pago para Clínicas | Anúncios GO',
+  content: 'A Anúncios GO estrutura campanhas Google Ads e Meta Ads para clínicas. Empresa brasileira de gestão de tráfego pago para clínicas e consultórios.',
+  url: 'https://anunciosgo.com.br/marketing-clinicas',
+};
+assert.equal(scoreResult(agencyPage).qualification, false, 'agencia oferecendo marketing nao deve virar comprador');
+assert.equal(candidateFromResult(agencyPage, { provider: 'tavily', nicho: 'Medicina e saúde' }), null);
+
+const editorialLead = {
+  title: 'Como usar Instagram e TikTok para atrair alunos',
+  content: 'Escola de cursos profissionalizantes com vídeos semanais e matrículas abertas.',
+  url: 'https://example.com/blog/atrair-alunos',
+};
+assert.equal(scoreResult(editorialLead).qualification, false, 'artigo de blog nao deve ser tratado como lead');
+
+const vagueEditorMention = scoreResult({
+  title: 'Curso de edição de vídeo para iniciantes',
+  content: 'Curso de edição de vídeo com aulas gravadas e certificado.',
+  url: 'https://example.com/curso-de-edicao-de-video',
+});
+assert.equal(vagueEditorMention.signals.activeDemand, false, 'mencionar edição não significa procurar editor');
+assert.equal(vagueEditorMention.qualification, false);
 
 const lowSignal = candidateFromResult({
   title: 'Instagram',
@@ -86,11 +110,11 @@ const webResult = candidateFromResult({
 assert.equal(webResult?.fonte, 'web', 'nao rotular site como Instagram por causa da consulta');
 
 const queryPlan = buildQueryPlan(1, 'buscar dermatologistas com curso online');
-assert.equal(queryPlan.length, 13, '10 nichos, 2 pesquisas rotativas e 1 pedido customizado');
-assert.equal(new Set(queryPlan.slice(0, 10).map((item) => item.nicho)).size, 10);
-assert.ok(queryPlan[12].custom);
-assert.match(queryPlan[12].query, /buscar dermatologistas/);
-assert.notEqual(buildQueryPlan(1)[0].query, buildQueryPlan(2)[0].query, 'rotacao muda o angulo de busca');
+assert.equal(queryPlan.length, 23, '10 nichos com Instagram dedicado, 10 buscas gerais, 2 extras e 1 pedido customizado');
+assert.equal(new Set(queryPlan.slice(0, 20).filter((item) => item.angle === 'instagram_profile').map((item) => item.nicho)).size, 10);
+assert.ok(queryPlan[22].custom);
+assert.match(queryPlan[22].query, /buscar dermatologistas/);
+assert.notEqual(buildQueryPlan(1)[1].query, buildQueryPlan(2)[1].query, 'rotacao muda o angulo da busca web');
 
 const expansion = buildQueryPlan(1, '', { expansionNiches: ['Medicina e saúde'] }).filter((item) => item.expansion);
 assert.equal(expansion.length, 1);

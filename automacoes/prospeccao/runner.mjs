@@ -189,6 +189,10 @@ function sourceEvidence(result) {
   return normalizeSearchText(text(`${result?.title || ''} ${result?.content || ''} ${result?.raw_content || ''}`, 12000));
 }
 
+function resultPath(result) {
+  try { return new URL(result?.url).pathname.toLowerCase(); } catch { return ''; }
+}
+
 function scoreResult(result, learning = {}) {
   const haystack = sourceEvidence(result);
   const reasons = [];
@@ -198,17 +202,21 @@ function scoreResult(result, learning = {}) {
   const linkedinUrl = extractPublicProfile(`${result?.url || ''} ${result?.content || ''} ${result?.raw_content || ''}`, /linkedin\.com\//i);
   const email = extractEmail(`${result?.content || ''} ${result?.raw_content || ''}`);
   const website = extractWebsite(result) || extractPublicProfile(`${result?.content || ''} ${result?.raw_content || ''}`, /https?:\/\/(?![^/]*(?:instagram|youtube|linkedin|facebook|tiktok|threads|twitter|x\.com|reddit|workana|99freelas))/i);
+  const path = resultPath(result);
   const signals = {
     videoPresence: /reels?|shorts|videos?|videoaulas?|canal no youtube|podcast|conteudo audiovisual/.test(haystack),
     offer: /curso|mentoria|consultoria|treinamento|inscricao|matricula|produto digital|infoproduto|agende|agenda|clinica|consultorio|escritorio|loja|aulas|programa|encomendas|servicos/.test(haystack),
     acquisition: /lancamento|lista de espera|aula gratuita|webinar|masterclass|link na bio|inscreva|captacao|trafego|anuncio|meta ads|vagas abertas|turma aberta|matriculas abertas/.test(haystack),
-    activeDemand: /procuro editor|preciso de editor|contratando editor|vaga para editor|edicao de video|editor de video|edicao de reels|criativos? para anuncios?/.test(haystack),
+    activeDemand: /(?:procuro|preciso|precisamos|busco|buscamos|contratando|contratar|vaga para|contrato mensal)\s+(?:(?:um|uma)\s+)?(?:editor|freelancer|profissional de edicao)|(?:editor|freelancer)\s+(?:de video\s+)?(?:para contratacao|vaga aberta)/.test(haystack),
     professional: /medico|medica|psicologo|psicologa|advogado|advogada|professor|professora|nutricionista|personal trainer|dentista|especialista|consultor|consultora/.test(haystack),
     highValueOffer: /mentoria|consultoria|programa premium|alto valor|turma|lancamento|curso profissionalizante|procedimento|tratamento|plano anual/.test(haystack),
-    establishedBusiness: /clinica|consultorio|escritorio|empresa|agencia|escola|e-commerce|ecommerce|marca propria|loja virtual|unidade|equipe|fundador|fundadora/.test(haystack),
-    marketingInvestment: /anuncios ativos|anuncio ativo|trafego pago|campanha de anuncios|meta ads|google ads|patrocinad[oa]|campanha paga/.test(haystack),
+    establishedBusiness: /clinica|consultorio|escritorio|escola|e-commerce|ecommerce|marca propria|loja virtual|proprietario|proprietaria|fundador|fundadora|equipe comercial|unidades/.test(haystack),
+    marketingInvestment: /anuncios? ativ[oa]s?|campanha(?: de anuncios| de trafego pago)? ativ[oa]|investe em anuncios|investimento mensal em anuncios|trafego pago ativ[oa]|midia paga ativ[oa]/.test(haystack),
     recurringContent: /semanal|toda semana|semanalmente|mensal|todo dia|diariamente|serie de videos|conteudo recorrente|calendario editorial|retainer|contrato mensal|pacote mensal|producao continua/.test(haystack),
     repeatedOffer: /turmas|novas turmas|varios cursos|programas|assinatura|recorrente|acompanhamento continuo|agenda aberta/.test(haystack),
+    agencyOrVendor: /agencia de (marketing|trafego|publicidade|lancamento)|marketing (digital )?para (clinicas|medicos|advogados|psicologos)|gestao de trafego (pago )?para|trafego pago para (clinicas|medicos|advogados|psicologos)|empresa de marketing digital|servicos de (google|meta) ads|atuamos como agencia/.test(haystack),
+    editorialPage: /\/(blog|artigo|artigos|noticias|noticia|news|insights|guias|guide|tag|category)\//.test(path),
+    videoEditorCourse: /curso (de )?edicao de video|formacao (em )?edicao de video|aprender edicao de video/.test(haystack),
     publicInstagram: Boolean(instagramUrl),
     publicYoutube: Boolean(youtubeUrl),
     publicLinkedin: Boolean(linkedinUrl),
@@ -262,6 +270,9 @@ function scoreResult(result, learning = {}) {
   if (signals.recurringContent || signals.repeatedOffer) reasons.push('indicios de necessidade recorrente');
   if (signals.publicInstagram || signals.publicYoutube || signals.publicLinkedin) reasons.push('perfil publico verificavel');
   if (email || website) reasons.push('rota publica de contato/site identificada');
+  if (signals.agencyOrVendor) reasons.push('página identificada como agência/fornecedor, não comprador');
+  if (signals.editorialPage) reasons.push('URL de conteúdo editorial, não página do potencial comprador');
+  if (signals.videoEditorCourse) reasons.push('página de curso para formar editores, não demanda de contratação');
 
   const followers = extractFollowers(haystack);
   let score = Object.values(factors).reduce((sum, value) => sum + value, 0);
@@ -291,7 +302,12 @@ function scoreResult(result, learning = {}) {
     city: extractCity(`${result?.title || ''} ${result?.content || ''} ${result?.raw_content || ''}`),
     signals,
     factors,
-    qualification: score >= MIN_PROSPECT_SCORE && factors.capacidade_financeira >= 8 && factors.potencial_recorrente >= 6,
+    qualification: score >= MIN_PROSPECT_SCORE
+      && factors.capacidade_financeira >= 8
+      && factors.potencial_recorrente >= 6
+      && !signals.agencyOrVendor
+      && !signals.editorialPage
+      && !signals.videoEditorCourse,
   };
 }
 
@@ -310,16 +326,15 @@ function inferNiche(value, fallback = 'Criadores e especialistas') {
   return fallback || 'Criadores e especialistas';
 }
 
-function buildManualMessage({ nome, nicho, signals }) {
+function buildManualMessage({ nome, nicho, signals, sourceTitle }) {
   const greeting = nome && !String(nome).startsWith('@') && !/^https?:/i.test(nome) ? ` ${nome.split(/[|·–—-]/)[0].trim()}` : '';
   if (signals.activeDemand) {
     return `Olá${greeting}! Encontrei sua chamada pública por apoio com edição de vídeo. A HAGAV Studio atende projetos de Reels, cortes e criativos e também estrutura produção recorrente. Ainda está buscando um parceiro para isso?`;
   }
-  const contexto = signals.acquisition
-    ? 'Encontrei sua divulgação pública de uma oferta/campanha.'
-    : signals.videoPresence
-      ? `Encontrei seu conteúdo público em vídeo na área de ${nicho.toLowerCase()}.`
-      : `Encontrei sua presença profissional pública na área de ${nicho.toLowerCase()}.`;
+  const title = text(sourceTitle, 100);
+  const contexto = title
+    ? `Encontrei sua página pública “${title}”.`
+    : `Encontrei sua presença pública na área de ${nicho.toLowerCase()}.`;
   return `Olá${greeting}! ${contexto} A HAGAV Studio ajuda negócios a manter uma produção consistente de Reels, cortes e criativos. Faz sentido conversar sobre uma operação recorrente de vídeo para sua marca?`;
 }
 
@@ -340,10 +355,10 @@ function candidateFromResult(result, queryInfo, learning = {}) {
   const nicho = inferNiche(sourceText, queryInfo?.nicho);
   const fonte = fonteFor(url, 'web');
   const mensagens = [{
-    canal: instagram ? 'instagram' : 'outro',
+    canal: instagram ? 'instagram' : (scored.email ? 'email' : (whatsapp ? 'whatsapp' : 'outro')),
     etapa: 1,
     assunto: null,
-    corpo: buildManualMessage({ nome, nicho, signals: scored.signals }),
+    corpo: buildManualMessage({ nome, nicho, signals: scored.signals, sourceTitle: title }),
     status: 'rascunho',
   }];
   const evidence = text(result?.content || result?.raw_content || result?.title, 280);
@@ -401,20 +416,29 @@ function candidateFromResult(result, queryInfo, learning = {}) {
       pesquisa: { provedor: queryInfo?.provider || 'tavily', angulo: queryInfo?.angle || null },
     },
     resumo: `${evidence}${evidence ? ' ' : ''}Por que conversar: ${scored.reasons.slice(0, 4).join('; ')}. Hipótese de oportunidade: ${scored.signals.activeDemand ? 'demanda pública por edição, a confirmar.' : (scored.signals.acquisition ? 'campanha/oferta pode demandar mais peças de vídeo, a confirmar.' : 'produção recorrente de conteúdo pode ser útil, a validar.')} Potencial de contrato mensal de R$ 2 mil não é comprovado por fontes públicas.`,
-    canal: instagram ? 'instagram' : 'outro',
+    canal: instagram ? 'instagram' : (scored.email ? 'email' : (whatsapp ? 'whatsapp' : 'outro')),
     mensagens,
   };
 }
 
 function buildQueryPlan(roundNumber = 1, customInstruction = '', { expansionNiches = [] } = {}) {
   const round = Math.max(1, Number(roundNumber) || 1);
-  const nicheQueries = NICHE_SEARCHES.map((item) => ({
-    fonte: 'web',
-    provider: 'tavily',
-    nicho: item.nicho,
-    angle: `intent_${((round - 1) % SEARCH_ANGLES.length) + 1}`,
-    query: SEARCH_ANGLES[(round - 1) % SEARCH_ANGLES.length](item),
-  }));
+  const nicheQueries = NICHE_SEARCHES.flatMap((item) => [
+    {
+      fonte: 'instagram',
+      provider: 'tavily',
+      nicho: item.nicho,
+      angle: 'instagram_profile',
+      query: `site:instagram.com ${item.terms} ${item.aliases} Brasil profissional (Reels OR vídeos OR conteúdo)`,
+    },
+    {
+      fonte: 'web',
+      provider: 'tavily',
+      nicho: item.nicho,
+      angle: `intent_${((round - 1) % SEARCH_ANGLES.length) + 1}`,
+      query: SEARCH_ANGLES[(round - 1) % SEARCH_ANGLES.length](item),
+    },
+  ]);
   const expansions = [...new Set(expansionNiches)].slice(0, MAX_EXPANSION_QUERIES).map((niche) => {
     const item = NICHE_SEARCHES.find((entry) => entry.nicho === niche);
     if (!item) return null;
@@ -715,7 +739,13 @@ export async function runProspeccao({ force = false } = {}) {
       for (const { result, queryInfo } of unique.values()) {
         const scored = scoreResult(result, learning);
         if (!scored.qualification) {
-          const reason = scored.factors.capacidade_financeira < 8
+          const reason = scored.signals.agencyOrVendor
+            ? 'agencia_ou_fornecedor'
+            : scored.signals.editorialPage
+              ? 'pagina_editorial'
+              : scored.signals.videoEditorCourse
+                ? 'curso_para_editores'
+                : scored.factors.capacidade_financeira < 8
             ? 'sinal_financeiro_insuficiente'
             : scored.factors.potencial_recorrente < 6
               ? 'potencial_recorrente_insuficiente'

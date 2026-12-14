@@ -11,6 +11,8 @@ import {
   markDraftSentManually,
   reagendarRascunhos,
   rejectProspect,
+  setWhatsappOptIn,
+  sendInstagramDraft,
   sendWhatsAppDraft,
 } from '@/lib/prospeccao-repository';
 import { classNames } from '@/lib/utils';
@@ -38,10 +40,16 @@ export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
   const [erro, setErro] = useState('');
   const [reprovando, setReprovando] = useState(false);
   const [copiado, setCopiado] = useState('');
+  const [whatsappOptIn, setWhatsappOptInState] = useState(Boolean(prospect.sinais?.whatsapp?.opt_in));
+  const [optInBusy, setOptInBusy] = useState(false);
 
   const emails = mensagens.filter((m) => m.canal === 'email');
   const whatsapps = mensagens.filter((m) => m.canal === 'whatsapp');
   const manuais = mensagens.filter((m) => m.canal !== 'email' && m.canal !== 'whatsapp');
+  const instagramConversacaoOficial = Boolean(
+    prospect.sinais?.meta_instagram_user_id
+      && prospect.respondeu_em,
+  );
   const agenda = reagendarRascunhos(emails);
 
   const texto = (m, campo) => (edicoes[m.id]?.[campo] ?? m[campo] ?? '');
@@ -74,6 +82,27 @@ export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
       `Mensagem para ${prospect.nome} enviada pelo WhatsApp.`,
     );
   };
+  const enviarInstagram = (m) => {
+    if (!window.confirm(`Enviar esta mensagem pelo Instagram para ${prospect.nome}?`)) return;
+    return executar(
+      () => sendInstagramDraft(prospect, m, edicoes[m.id]),
+      `Mensagem para ${prospect.nome} enviada pelo Instagram.`,
+    );
+  };
+
+  async function alternarOptIn(event) {
+    const enabled = event.target.checked;
+    setOptInBusy(true);
+    setErro('');
+    try {
+      await setWhatsappOptIn(prospect, enabled);
+      setWhatsappOptInState(enabled);
+    } catch (err) {
+      setErro(err?.message || 'Não foi possível salvar o opt-in do WhatsApp.');
+    } finally {
+      setOptInBusy(false);
+    }
+  }
   const reprovar = (motivo) => executar(
     () => rejectProspect(prospect, motivo),
     `${prospect.nome} reprovado (${motivo}). A busca dos próximos dias evita perfis parecidos.`,
@@ -133,17 +162,33 @@ export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
                 disabled={!canManage || busy}
                 aria-label="Texto da mensagem de WhatsApp"
               />
+              <label className="flex items-start gap-2 text-xs text-hagav-light">
+                <input
+                  type="checkbox"
+                  checked={whatsappOptIn}
+                  onChange={alternarOptIn}
+                  disabled={!canManage || busy || optInBusy}
+                  className="mt-0.5 accent-hagav-gold"
+                />
+                <span>
+                  Contato autorizou receber mensagens no WhatsApp.
+                  <span className="block text-[11px] text-hagav-gray">Necessário para iniciar uma conversa fora da janela de atendimento.</span>
+                </span>
+              </label>
               {canManage && (
                 <div className="flex flex-wrap gap-2">
                   <button type="button" className="btn-ghost btn-sm" onClick={() => copiar(m)} disabled={busy}>
                     {copiado === m.id ? <Check size={13} /> : <Copy size={13} />} {copiado === m.id ? 'Copiado' : 'Copiar texto'}
                   </button>
-                  <button type="button" className="btn-gold btn-sm" onClick={() => enviarWhatsApp(m)} disabled={busy || !prospect.whatsapp}>
+                  <button type="button" className="btn-gold btn-sm" onClick={() => enviarWhatsApp(m)} disabled={busy || !prospect.whatsapp || (!whatsappOptIn && !prospect.respondeu_em)}>
                     <MessageCircle size={13} /> {busy ? 'Enviando...' : 'Enviar pelo WhatsApp'}
                   </button>
                 </div>
               )}
               {!prospect.whatsapp && <p className="text-xs text-amber-200">Cadastre um WhatsApp válido neste prospect para habilitar o envio.</p>}
+              {prospect.whatsapp && !whatsappOptIn && !prospect.respondeu_em && (
+                <p className="text-xs text-amber-200">Marque o opt-in ou aguarde a pessoa iniciar a conversa para habilitar o envio.</p>
+              )}
             </div>
           ))}
         </div>
@@ -152,7 +197,7 @@ export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
       {manuais.map((m) => (
         <div key={m.id} className="rounded-xl border border-hagav-border bg-hagav-surface p-3 space-y-2">
           <p className="text-[11px] text-hagav-gray">
-            {m.canal === 'instagram' ? 'DM no Instagram: a equipe envia pelo app (não automatizamos DMs)' : `Mensagem por ${m.canal}: envio manual`}
+            {m.canal === 'instagram' ? (instagramConversacaoOficial ? 'DM no Instagram: envio oficial disponível dentro da janela de atendimento' : 'DM no Instagram: aguarde a pessoa iniciar a conversa para habilitar o envio oficial') : `Mensagem por ${m.canal}: envio manual`}
           </p>
           <textarea
             className="hinput w-full text-sm leading-relaxed"
@@ -172,10 +217,18 @@ export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
                   <Instagram size={13} /> Abrir conversa
                 </a>
               )}
+              {m.canal === 'instagram' && (
+                <button type="button" className="btn-gold btn-sm" onClick={() => enviarInstagram(m)} disabled={busy || !instagramConversacaoOficial}>
+                  <Instagram size={13} /> {busy ? 'Enviando...' : 'Enviar pelo Instagram'}
+                </button>
+              )}
               <button type="button" className="btn-gold btn-sm" onClick={() => marcarEnviada(m)} disabled={busy}>
                 <Send size={13} /> Já enviei
               </button>
             </div>
+          )}
+          {m.canal === 'instagram' && !instagramConversacaoOficial && (
+            <p className="text-xs text-amber-200">O envio oficial só fica disponível depois que a pessoa iniciar a conversa e o webhook da Meta registrar o chat.</p>
           )}
         </div>
       ))}

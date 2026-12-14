@@ -197,6 +197,18 @@ export async function updateProspect(id, patch) {
   return data;
 }
 
+// Registra consentimento explicito para mensagens iniciadas pela HAGAV no WhatsApp.
+export async function setWhatsappOptIn(prospect, enabled, origem = 'painel') {
+  const atual = prospect?.sinais && typeof prospect.sinais === 'object' ? prospect.sinais : {};
+  const whatsapp = {
+    ...(atual.whatsapp && typeof atual.whatsapp === 'object' ? atual.whatsapp : {}),
+    opt_in: Boolean(enabled),
+    opt_in_em: enabled ? new Date().toISOString() : null,
+    opt_in_origem: enabled ? origem : null,
+  };
+  return updateProspect(prospect.id, { sinais: { ...atual, whatsapp } });
+}
+
 export async function suppressProspect(prospect) {
   const client = requireClient();
   const values = [
@@ -378,6 +390,27 @@ export async function sendWhatsAppDraft(prospect, mensagem, edicao = {}) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.ok) {
     const error = new Error(data.message || 'Não foi possível enviar pelo WhatsApp.');
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+// Envia uma mensagem Instagram aprovada pelo painel, somente dentro da janela oficial.
+export async function sendInstagramDraft(prospect, mensagem, edicao = {}) {
+  const response = await fetch('/api/prospeccao-instagram', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      prospect_id: prospect?.id,
+      message_id: mensagem?.id,
+      corpo: typeof edicao?.corpo === 'string' ? edicao.corpo : undefined,
+    }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.ok) {
+    const error = new Error(data.message || 'Não foi possível enviar pelo Instagram.');
     error.status = response.status;
     throw error;
   }

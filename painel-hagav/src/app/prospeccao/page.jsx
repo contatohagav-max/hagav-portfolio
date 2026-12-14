@@ -97,20 +97,20 @@ function StatusPill({ status }) {
 function Kpi({ icon: Icon, label, value, hint, highlight = false, onClick }) {
   const content = (
     <>
-      <div className="flex items-center gap-2 text-hagav-gray text-xs uppercase tracking-wider">
-        <Icon size={13} className={highlight ? 'text-hagav-gold' : 'text-hagav-gray'} /> {label}
+      <div className="flex items-center gap-1.5 text-hagav-gray text-[10px] uppercase tracking-wider leading-tight">
+        <Icon size={12} className={highlight ? 'text-hagav-gold' : 'text-hagav-gray'} /> {label}
       </div>
-      <p className={classNames('text-2xl font-bold mt-2', highlight ? 'text-hagav-gold' : 'text-hagav-white')}>{value}</p>
-      {hint && <p className="text-[11px] text-hagav-gray mt-1">{hint}</p>}
+      <p className={classNames('text-xl font-bold mt-1', highlight ? 'text-hagav-gold' : 'text-hagav-white')}>{value}</p>
+      {hint && <p className="text-[10px] text-hagav-gray mt-0.5 truncate">{hint}</p>}
     </>
   );
 
-  if (!onClick) return <div className={classNames('hcard p-4', highlight && 'border-hagav-gold/40')}>{content}</div>;
+  if (!onClick) return <div className={classNames('hcard p-2.5 min-h-[78px]', highlight && 'border-hagav-gold/40')}>{content}</div>;
   return (
     <button
       type="button"
       onClick={onClick}
-      className={classNames('hcard p-4 text-left w-full hover:border-hagav-gold/40 transition-colors', highlight && 'border-hagav-gold/40')}
+      className={classNames('hcard p-2.5 min-h-[78px] text-left w-full hover:border-hagav-gold/40 transition-colors', highlight && 'border-hagav-gold/40')}
       title={`Ver ${label.toLowerCase()}`}
     >
       {content}

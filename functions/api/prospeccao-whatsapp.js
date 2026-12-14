@@ -113,7 +113,7 @@ export async function onRequestPost(context) {
   let mensagem;
   try {
     const [prospects, mensagens] = await Promise.all([
-      supabase(config, `prospects?id=eq.${encodeURIComponent(prospectId)}&select=id,nome,whatsapp,status,tentativas&limit=1`),
+      supabase(config, `prospects?id=eq.${encodeURIComponent(prospectId)}&select=id,nome,whatsapp,status,tentativas,respondeu_em,sinais&limit=1`),
       supabase(config, `prospect_messages?id=eq.${encodeURIComponent(messageId)}&select=id,prospect_id,canal,direcao,status,corpo,etapa&limit=1`),
     ]);
     prospect = prospects?.[0];
@@ -135,6 +135,30 @@ export async function onRequestPost(context) {
   const to = normalizarWhatsapp(prospect.whatsapp);
   if (!to) return json({ ok: false, error: 'whatsapp_invalido', message: 'Este prospect não tem um WhatsApp válido para envio.' }, 400);
   if (!corpo) return json({ ok: false, error: 'mensagem_vazia', message: 'Escreva uma mensagem antes de enviar.' }, 400);
+
+  const [entradasRecentes] = await Promise.all([
+    supabase(config, `prospect_messages?prospect_id=eq.${encodeURIComponent(prospect.id)}&canal=eq.whatsapp&direcao=eq.entrada&status=eq.recebido&order=recebido_em.desc&limit=1`).catch(() => []),
+  ]);
+  const ultimaEntrada = entradasRecentes?.[0]?.recebido_em ? new Date(entradasRecentes[0].recebido_em).getTime() : 0;
+  const janelaDeAtendimento = ultimaEntrada > 0 && (Date.now() - ultimaEntrada) < 24 * 60 * 60 * 1000;
+  const optIn = Boolean(prospect.sinais?.whatsapp?.opt_in);
+  if (!janelaDeAtendimento && !optIn) {
+    return json({
+      ok: false,
+      error: 'whatsapp_opt_in_ausente',
+      message: 'Envio bloqueado: registre o opt-in do WhatsApp ou aguarde a pessoa iniciar a conversa.',
+    }, 403);
+  }
+
+  const templateName = firstEnvValue(env, ['WHATSAPP_TEMPLATE_NAME', 'META_WHATSAPP_TEMPLATE_NAME']);
+  const templateLanguage = firstEnvValue(env, ['WHATSAPP_TEMPLATE_LANGUAGE', 'META_WHATSAPP_TEMPLATE_LANGUAGE']) || 'pt_BR';
+  if (!janelaDeAtendimento && !templateName) {
+    return json({
+      ok: false,
+      error: 'whatsapp_template_not_configured',
+      message: 'Envio bloqueado: configure um template aprovado da Meta para mensagens iniciadas pela empresa.',
+    }, 503);
+  }
 
   // Reserva o rascunho antes do provedor para impedir duplo clique e concorrencia.
   let reservada;
@@ -160,11 +184,19 @@ export async function onRequestPost(context) {
         authorization: `Bearer ${accessToken}`,
         'content-type': 'application/json',
       },
-      body: JSON.stringify({
+      body: JSON.stringify(janelaDeAtendimento ? {
         messaging_product: 'whatsapp',
         to,
         type: 'text',
         text: { preview_url: false, body: corpo },
+      } : {
+        messaging_product: 'whatsapp',
+        to,
+        type: 'template',
+        template: {
+          name: templateName,
+          language: { code: templateLanguage },
+        },
       }),
     });
   } catch {
@@ -218,6 +250,7 @@ export async function onRequestPost(context) {
       ok: true,
       mensagem: updated[0],
       prospect: updatedProspect?.[0] || null,
+      modo_envio: janelaDeAtendimento ? 'janela_24h' : 'template_aprovado',
     });
   } catch {
     return json({

@@ -11,10 +11,12 @@ import { applyRateLimit, rateLimitResponse } from '../_utils/rate-limit.js';
 const MODELO = 'claude-opus-5-5';
 const MAX_TEXTO = 2000;
 const TIPO_CHAT = 'chat_prospeccao';
+const GITHUB_REPOSITORY = 'contatohagav-max/hagav-portfolio';
+const GITHUB_WORKFLOW = 'prospeccao.yml';
 
-const INSTRUCOES = `Você é o robô de prospecção da HAGAV, estúdio brasileiro que funciona como operação audiovisual terceirizada (edição recorrente de Reels, criativos para anúncio, aulas e VSL; contratos a partir de R$ 3.000/mês). Você conversa com os dois sócios dentro do painel.
+const INSTRUCOES = `Você é o robô de prospecção da HAGAV Studio, estúdio brasileiro de edição de vídeo. A oferta inclui Reels/Shorts, cortes, criativos para anúncios, aulas e VSL; a faixa informada pela equipe é R$ 30 a R$ 120 por vídeo conforme a complexidade. Você conversa com os sócios dentro do painel.
 
-O que você faz a cada 3 horas: procura pessoas com chance de contratar edição de vídeo (anunciantes ativos na Biblioteca de anúncios da Meta, posts no Threads e LinkedIn de quem procura editor, projetos no Workana e 99Freelas, experts, coprodutores, agências e gestores de tráfego), escreve a primeira mensagem como rascunho e avisa quando alguém quer conversar. Nada é enviado sem a aprovação dos sócios. Emails aprovados podem entrar na sequência; Instagram e WhatsApp só enviam pela API oficial quando a pessoa iniciou a conversa, a janela de atendimento está aberta e um sócio clicar explicitamente no botão do painel.
+Quando acionado pelo botão ou por um pedido explícito de pesquisa no chat, o executor consulta resultados públicos na web por nichos e fontes disponíveis, deduplica, registra oportunidades verificáveis e prepara uma mensagem em rascunho. Ele não acessa caixas privadas do Instagram e não envia mensagens de prospecção automaticamente. A equipe revisa o perfil, personaliza a mensagem e decide o contato manual. O envio oficial por Instagram/WhatsApp só pode ocorrer quando as regras da plataforma, a janela de atendimento e o consentimento aplicável permitirem e houver clique explícito no botão do painel.
 
 Como responder:
 - Português do Brasil, frases curtas, sem jargão. Até umas 150 palavras, a menos que peçam detalhes.
@@ -68,6 +70,40 @@ async function gravar(config, autor, texto, extra = {}) {
   return linhas?.[0] || null;
 }
 
+function isSearchRequest(texto) {
+  return /\b(procure|procura|procurar|pesquise|pesquisa|pesquisar|encontre|encontra|encontrar|busque|busca|buscar|garimpe|garimpa|garimpar|varra|varre|varrer)\b/i.test(texto);
+}
+
+async function dispararPesquisaImediata(env, config, actor, chatId) {
+  await supabase(config, 'automation_runs', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      tipo: 'prospeccao_request',
+      status: 'ok',
+      resumo: 'Pesquisa imediata solicitada no chat do robo.',
+      metricas: { autor: actor.email || null, chat_id: chatId || null, origem: 'chat' },
+      finalizado_em: new Date().toISOString(),
+    },
+  });
+
+  const token = firstEnvValue(env, ['HAGAV_GITHUB_ACTIONS_TOKEN']);
+  if (!token) return { ok: false, motivo: 'token_ausente' };
+  const response = await fetch(`https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/${GITHUB_WORKFLOW}/dispatches`, {
+    method: 'POST',
+    headers: {
+      accept: 'application/vnd.github+json',
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json',
+      'user-agent': 'HAGAV-prospeccao-chat',
+      'x-github-api-version': '2022-11-28',
+    },
+    body: JSON.stringify({ ref: 'main', inputs: { forcar: 'true' } }),
+  });
+  if (!response.ok) return { ok: false, motivo: `github_dispatch_${response.status}` };
+  return { ok: true };
+}
+
 // Numeros que o robo usa para responder: contagem por situacao, rascunhos e o que ele disse por ultimo.
 async function contexto(config) {
   const [prospects, rascunhos, conversa] = await Promise.all([
@@ -101,12 +137,8 @@ async function contexto(config) {
 }
 
 function respostaSemIA(texto, atual) {
-  const pedidoDeBusca = /\b(procur|pesquis|oportun|encontr|fonte|onde)\w*/i.test(texto);
   const ultima = atual?.ultimaRodada;
   const resumo = ultima?.resumo ? `Última rodada registrada: ${limpar(ultima.resumo, 900)}` : 'Ainda não há uma rodada de busca registrada.';
-  if (pedidoDeBusca) {
-    return `Recebi seu pedido agora. Não executei uma busca nova nesta mensagem porque o executor externo de pesquisa ainda não está conectado ao chat. ${resumo}\nO painel continua mostrando apenas prospects já registrados; quando o executor estiver conectado, ele deverá informar explicitamente as fontes acessíveis e as bloqueadas.`;
-  }
   return `Recebi sua orientação agora. ${resumo}\nPosso analisar o estado registrado e guardar preferências para a operação de prospecção, mas não vou afirmar que uma fonte foi pesquisada sem retorno do executor.`;
 }
 
@@ -147,6 +179,28 @@ export async function onRequestPost(context) {
     recado = await gravar(config, 'equipe', texto, { email: auth.actor.email || null });
   } catch {
     return json({ ok: false, error: 'nao_salvou', message: 'Não consegui guardar a mensagem agora. Tente de novo.' }, 502);
+  }
+
+  if (isSearchRequest(texto)) {
+    let dispatch;
+    try {
+      dispatch = await dispararPesquisaImediata(env, config, auth.actor, recado?.id);
+    } catch {
+      dispatch = { ok: false, motivo: 'registro_ou_dispatch_falhou' };
+    }
+    const resposta = dispatch.ok
+      ? 'Pesquisa iniciada agora. Vou consultar as fontes públicas do executor e registrar os perfis verificáveis em "Para aprovar" com mensagem em rascunho. Nenhuma mensagem será enviada automaticamente. O resumo e eventuais bloqueios aparecerão em Atividade quando a rodada terminar.'
+      : `Guardei seu pedido, mas não consegui iniciar a pesquisa imediatamente (${dispatch.motivo}). Verifique o secret HAGAV_GITHUB_ACTIONS_TOKEN e a permissão Actions no Cloudflare. Nenhuma pesquisa foi executada e nenhuma mensagem foi enviada.`;
+    const linha = await gravar(config, 'robo', resposta, {
+      resposta_a: recado?.id || null,
+      modo: dispatch.ok ? 'pesquisa_disparada' : 'pesquisa_nao_disparada',
+    }).catch(() => null);
+    return json({
+      ok: true,
+      mensagens: [recado, linha].filter(Boolean),
+      resposta_agora: Boolean(linha),
+      pesquisa_disparada: dispatch.ok,
+    });
   }
 
   const apiKey = firstEnvValue(env, ['ANTHROPIC_API_KEY']);

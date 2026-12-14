@@ -4,12 +4,18 @@
 import { calcularChance } from '@/lib/prospeccao-chance';
 
 export const FONTES_FUNIL = [
-  { key: 'meta_ads', label: 'Anúncios da Meta', color: '#d95926', match: /meta|facebook|ads_library|anuncio/ },
-  { key: 'vagas', label: 'Quem procura editor', color: '#199e70', match: /workana|99freela|vaga|linkedin|freela|threads/ },
+  { key: 'meta_ads', label: 'Anúncios da Meta', color: '#d95926', match: /meta_ads|ads_library|anuncio/ },
+  { key: 'facebook', label: 'Páginas do Facebook', color: '#1877f2', match: /facebook/ },
+  { key: 'threads', label: 'Threads', color: '#a9a6a0', match: /threads/ },
+  { key: 'reddit', label: 'Reddit e fóruns', color: '#ed542a', match: /reddit|forum/ },
+  { key: 'tiktok', label: 'TikTok', color: '#f4375d', match: /tiktok/ },
+  { key: 'vagas', label: 'Quem procura editor', color: '#199e70', match: /workana|99freela|vaga|linkedin|freela/ },
   { key: 'instagram', label: 'Instagram', color: '#c98500', match: /instagram/ },
   { key: 'marketplaces', label: 'Hotmart, Kiwify, Eduzz', color: '#d55181', match: /hotmart|kiwify|eduzz|monetizze|marketplace/ },
   { key: 'agencias', label: 'Agências e coprodutores', color: '#0ca30c', match: /agencia|coprodu/ },
-  { key: 'google', label: 'Google e sites', color: '#9085e9', match: /google|site|web|busca/ },
+  { key: 'youtube', label: 'YouTube e criadores', color: '#df2727', match: /youtube|youtu\.be/ },
+  { key: 'web', label: 'Pesquisa web pública', color: '#9085e9', match: /web|site|busca/ },
+  { key: 'google', label: 'Google e sites (legado)', color: '#9085e9', match: /google/ },
   { key: 'outros', label: 'Outras fontes', color: '#77756f', match: null },
 ];
 
@@ -17,6 +23,10 @@ export const FONTES_FUNIL = [
 const ROTULOS_FONTE = {
   meta_ads: 'Biblioteca de anúncios da Meta',
   ads_library: 'Biblioteca de anúncios da Meta',
+  facebook: 'Páginas do Facebook',
+  reddit: 'Reddit e fóruns',
+  tiktok: 'TikTok',
+  marketplaces: 'Marketplaces de cursos',
   threads: 'Threads',
   linkedin: 'LinkedIn',
   workana: 'Workana',
@@ -24,6 +34,7 @@ const ROTULOS_FONTE = {
   instagram: 'Instagram',
   google: 'Pesquisa no Google',
   youtube: 'YouTube',
+  web: 'Pesquisa web pública',
   hotmart: 'Hotmart',
   kiwify: 'Kiwify',
   eduzz: 'Eduzz',
@@ -34,11 +45,15 @@ const ROTULOS_FONTE = {
 };
 const FONTE_POR_ENDERECO = [
   [/facebook\.com\/ads\/library/i, 'meta_ads'],
+  [/facebook\.com/i, 'facebook'],
   [/threads\.(net|com)/i, 'threads'],
+  [/reddit\.com/i, 'reddit'],
+  [/tiktok\.com/i, 'tiktok'],
   [/linkedin\.com/i, 'linkedin'],
   [/workana\.com/i, 'workana'],
   [/99freelas\.com/i, '99freelas'],
   [/instagram\.com/i, 'instagram'],
+  [/youtube\.com|youtu\.be/i, 'youtube'],
 ];
 
 export function chaveFonte(fonte, url) {

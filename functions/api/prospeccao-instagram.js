@@ -110,7 +110,7 @@ export async function onRequestPost(context) {
   if (mensagem.canal !== 'instagram' || mensagem.direcao !== 'saida') {
     return json({ ok: false, error: 'mensagem_nao_instagram', message: 'Esta mensagem não está configurada para Instagram.' }, 400);
   }
-  if (mensagem.status !== 'rascunho') {
+  if (!['rascunho', 'agendado'].includes(mensagem.status)) {
     return json({ ok: false, error: 'mensagem_ja_processada', message: 'Esta mensagem já foi processada ou não está aguardando aprovação.' }, 409);
   }
 
@@ -144,7 +144,7 @@ export async function onRequestPost(context) {
 
   let reservada;
   try {
-    reservada = await supabase(config, `prospect_messages?id=eq.${encodeURIComponent(messageId)}&status=eq.rascunho`, {
+    reservada = await supabase(config, `prospect_messages?id=eq.${encodeURIComponent(messageId)}&status=in.(rascunho,agendado)`, {
       method: 'PATCH',
       prefer: 'return=representation',
       body: { status: 'enviando', corpo, erro: null },

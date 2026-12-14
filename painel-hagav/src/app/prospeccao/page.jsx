@@ -120,6 +120,7 @@ function Kpi({ icon: Icon, label, value, hint, highlight = false, onClick }) {
 
 function contactLine(prospect) {
   if (prospect.instagram) return `@${prospect.instagram}`;
+  if (prospect.whatsapp) return `WhatsApp ${prospect.whatsapp}`;
   if (prospect.email) return prospect.email;
   return prospect.site || '—';
 }
@@ -287,6 +288,17 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated, r
   const chanceInfo = useMemo(() => calcularChance(prospect), [prospect]);
   const closed = ['convertido', 'descadastrado', 'descartado'].includes(prospect.status);
   const historico = rascunhos.length ? messages.filter((m) => m.status !== 'rascunho') : messages;
+  const insideMessageWindow = (channel) => messages.some((message) => {
+    if (message.canal !== channel || message.direcao !== 'entrada' || !message.recebido_em) return false;
+    const elapsed = Date.now() - new Date(message.recebido_em).getTime();
+    return elapsed >= 0 && elapsed < 24 * 60 * 60 * 1000;
+  });
+  const whatsappWindowOpen = insideMessageWindow('whatsapp');
+  const instagramWindowOpen = insideMessageWindow('instagram');
+  const whatsappOptIn = Boolean(prospect.sinais?.whatsapp?.opt_in);
+  const mensagensAprovadasManuais = rascunhos.length === 0 && !loadingMessages
+    ? messages.filter((message) => message.direcao === 'saida' && message.canal !== 'email' && message.status === 'agendado')
+    : [];
 
   return (
     <Modal open onClose={onClose} title={prospect.nome} width="max-w-4xl">
@@ -337,10 +349,13 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated, r
                 {prospect.seguidores ? <span className="text-hagav-gray text-xs">({Number(prospect.seguidores).toLocaleString('pt-BR')} seguidores)</span> : null}
               </a>
             )}
-            {prospect.whatsapp && (
+            {prospect.whatsapp && (whatsappOptIn || whatsappWindowOpen) && (
               <a className="flex items-center gap-2 text-hagav-light hover:text-hagav-gold" href={`https://wa.me/${prospect.whatsapp.startsWith('55') ? prospect.whatsapp : `55${prospect.whatsapp}`}`} target="_blank" rel="noreferrer">
                 <MessageCircle size={13} /> {prospect.whatsapp}
               </a>
+            )}
+            {prospect.whatsapp && !whatsappOptIn && !whatsappWindowOpen && (
+              <p className="text-xs text-hagav-gray">WhatsApp: {prospect.whatsapp} · contato iniciado exige opt-in.</p>
             )}
             {prospect.site && (
               <a className="flex items-center gap-2 text-hagav-light hover:text-hagav-gold" href={/^https?:/.test(prospect.site) ? prospect.site : `https://${prospect.site}`} target="_blank" rel="noreferrer">
@@ -354,7 +369,10 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated, r
         </div>
 
         {rascunhos.length > 0 && (
-          <PainelAprovacao prospect={prospect} mensagens={rascunhos} canManage={canManage} onDone={onAprovacao} />
+          <PainelAprovacao prospect={prospect} mensagens={rascunhos} canManage={canManage} onDone={onAprovacao} whatsappWindowOpen={whatsappWindowOpen} instagramWindowOpen={instagramWindowOpen} />
+        )}
+        {mensagensAprovadasManuais.length > 0 && (
+          <PainelAprovacao prospect={prospect} mensagens={mensagensAprovadasManuais} canManage={canManage} onDone={onAprovacao} approvedManual={true} whatsappWindowOpen={whatsappWindowOpen} instagramWindowOpen={instagramWindowOpen} />
         )}
 
         <div>
@@ -564,6 +582,7 @@ export default function ProspeccaoPage() {
   const [drafts, setDrafts] = useState([]);
   const [search, setSearch] = useState('');
   const [fonteFiltro, setFonteFiltro] = useState('');
+  const [nichoFiltro, setNichoFiltro] = useState('');
   const [prospects, setProspects] = useState([]);
   const [counts, setCounts] = useState({});
   const [metrics, setMetrics] = useState(null);
@@ -645,14 +664,19 @@ export default function ProspeccaoPage() {
 
   const visiveis = useMemo(() => {
     const base = tab === 'fila' ? prospects.filter((p) => !idsComRascunho.has(p.id)) : prospects;
-    if (!fonteFiltro) return base;
     const fonte = FONTES_FUNIL.find((f) => f.key === fonteFiltro);
     const casaAlguma = (texto) => FONTES_FUNIL.some((f) => f.match && f.match.test(texto));
     return base.filter((p) => {
       const texto = `${p.fonte || ''} ${p.fonte_url || ''} ${p.perfil || ''}`.toLowerCase();
-      return fonte?.match ? fonte.match.test(texto) : !casaAlguma(texto);
+      const passaFonte = !fonteFiltro || (fonte?.match ? fonte.match.test(texto) : !casaAlguma(texto));
+      const passaNicho = !nichoFiltro || p.nicho === nichoFiltro;
+      return passaFonte && passaNicho;
     });
-  }, [tab, prospects, idsComRascunho, fonteFiltro]);
+  }, [tab, prospects, idsComRascunho, fonteFiltro, nichoFiltro]);
+  const nichosDisponiveis = useMemo(
+    () => [...new Set(prospects.map((prospect) => prospect.nicho).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [prospects],
+  );
 
   function abrirAba(aba) {
     setView('lista');
@@ -833,6 +857,12 @@ export default function ProspeccaoPage() {
               <option value="">Todas as fontes</option>
               {FONTES_FUNIL.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
             </select>
+            {nichosDisponiveis.length > 1 && (
+              <select value={nichoFiltro} onChange={(e) => setNichoFiltro(e.target.value)} className="hselect sm:w-60" aria-label="Filtrar por nicho">
+                <option value="">Todos os nichos</option>
+                {nichosDisponiveis.map((nicho) => <option key={nicho} value={nicho}>{nicho}</option>)}
+              </select>
+            )}
           </div>
 
           {loading ? (

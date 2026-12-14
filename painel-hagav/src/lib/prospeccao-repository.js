@@ -360,6 +360,26 @@ export async function approveDrafts(prospect, mensagens, edicoes = {}) {
   return agenda;
 }
 
+// Aprovar canais sem envio integrado libera o contato manual, sem entrar na fila de email.
+export async function approveManualDrafts(mensagens, edicoes = {}) {
+  const client = requireClient();
+  const manual = mensagens.filter((message) => message.canal !== 'email');
+  if (!manual.length) throw new Error('Não há mensagens para contato manual.');
+  const agendadoPara = new Date().toISOString();
+  for (const message of manual) {
+    const patch = { status: 'agendado', agendado_para: agendadoPara, erro: null };
+    const editedBody = edicoes[message.id]?.corpo;
+    if (typeof editedBody === 'string' && editedBody.trim() && editedBody !== message.corpo) patch.corpo = editedBody.trim();
+    const { error } = await client
+      .from('prospect_messages')
+      .update(patch)
+      .eq('id', message.id)
+      .eq('status', 'rascunho');
+    if (error) throw error;
+  }
+  return manual.length;
+}
+
 // Mensagem enviada a mao (DM no Instagram): marca como enviada e poe o prospect em sequencia.
 export async function markDraftSentManually(prospect, mensagem, edicao = {}) {
   const client = requireClient();

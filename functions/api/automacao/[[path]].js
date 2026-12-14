@@ -130,6 +130,22 @@ function normDomain(value) {
   }
 }
 
+function normSourceUrl(value) {
+  const text = cleanText(value, 700);
+  if (!text) return '';
+  try {
+    const url = new URL(text);
+    if (!['http:', 'https:'].includes(url.protocol)) return '';
+    url.hash = '';
+    url.search = '';
+    url.hostname = url.hostname.toLowerCase().replace(/^www\./, '');
+    url.pathname = url.pathname.replace(/\/{2,}/g, '/').replace(/\/$/, '') || '/';
+    return url.toString().slice(0, 600);
+  } catch {
+    return '';
+  }
+}
+
 function normWhatsapp(value) {
   const digits = String(value ?? '').replace(/\D/g, '');
   return digits.length >= 10 && digits.length <= 13 ? digits : '';
@@ -140,10 +156,11 @@ function whatsappVariants(digits) {
   return digits.startsWith('55') ? [digits, digits.slice(2)] : [digits, `55${digits}`];
 }
 
-function buildDedupeKey({ email, instagram, site }) {
+function buildDedupeKey({ email, instagram, site, sourceUrl }) {
   if (email) return `email:${email}`;
   if (instagram) return `ig:${instagram}`;
   if (site) return `site:${site}`;
+  if (sourceUrl) return `url:${sourceUrl}`;
   return '';
 }
 
@@ -297,8 +314,9 @@ function normalizeProspectInput(raw = {}) {
   const email = normEmail(raw.email);
   const instagram = normInstagram(raw.instagram);
   const site = normDomain(raw.site);
+  const sourceUrl = normSourceUrl(raw.fonte_url);
   const whatsapp = normWhatsapp(raw.whatsapp);
-  const dedupeKey = buildDedupeKey({ email, instagram, site });
+  const dedupeKey = buildDedupeKey({ email, instagram, site, sourceUrl });
   const nome = cleanText(raw.nome, 160);
 
   const row = {
@@ -314,7 +332,7 @@ function normalizeProspectInput(raw = {}) {
     whatsapp: whatsapp || null,
     site: nullableText(raw.site, 300),
     fonte: nullableText(raw.fonte, 40),
-    fonte_url: nullableText(raw.fonte_url, 600),
+    fonte_url: sourceUrl || null,
     score: toInt(raw.score, { min: 0, max: 100 }) ?? 0,
     score_motivos: nullableText(raw.score_motivos, 1500, { multiline: true }),
     momento: nullableText(raw.momento, 40),
@@ -329,7 +347,7 @@ function normalizeProspectInput(raw = {}) {
   const errors = [];
   if (!nome) errors.push('nome_obrigatorio');
   if (!dedupeKey) errors.push('precisa_email_instagram_ou_site');
-  return { row, errors, keys: { email, instagram, site, whatsapp } };
+  return { row, errors, keys: { email, instagram, site, whatsapp, sourceUrl } };
 }
 
 function normalizeOutboundMessage(raw = {}, prospect) {
@@ -449,8 +467,9 @@ async function handleProspectsCheck(config, body) {
     const email = normEmail(raw?.email);
     const instagram = normInstagram(raw?.instagram);
     const site = normDomain(raw?.site);
+    const sourceUrl = normSourceUrl(raw?.fonte_url);
     const whatsapp = normWhatsapp(raw?.whatsapp);
-    return { raw, email, instagram, site, whatsapp, key: buildDedupeKey({ email, instagram, site }) };
+    return { raw, email, instagram, site, sourceUrl, whatsapp, key: buildDedupeKey({ email, instagram, site, sourceUrl }) };
   });
 
   const emails = items.map((i) => i.email).filter(Boolean);

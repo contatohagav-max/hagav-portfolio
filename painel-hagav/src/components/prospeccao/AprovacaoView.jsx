@@ -1,12 +1,13 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Check, Copy, Eye, Instagram, Mail, MessageCircle, Send, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { Check, Copy, ExternalLink, Eye, Instagram, Mail, MessageCircle, Send, ThumbsDown, ThumbsUp } from 'lucide-react';
 import EmptyState from '@/components/ui/EmptyState';
 import { ChanceBadge, QuadranteTag } from '@/components/prospeccao/ChanceBadge';
 import { calcularChance } from '@/lib/prospeccao-chance';
 import {
   MOTIVOS_REPROVACAO,
+  approveManualDrafts,
   approveDrafts,
   markDraftSentManually,
   reagendarRascunhos,
@@ -34,7 +35,7 @@ function rotuloEtapa(mensagem, agenda) {
 
 // Mensagens em rascunho de um prospect: editar, aprovar (email), marcar DM enviada ou reprovar.
 // Fica dentro do pop-up do prospect.
-export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
+export function PainelAprovacao({ prospect, mensagens, canManage, onDone, approvedManual = false, whatsappWindowOpen = false, instagramWindowOpen = false }) {
   const [edicoes, setEdicoes] = useState({});
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState('');
@@ -46,11 +47,13 @@ export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
   const emails = mensagens.filter((m) => m.canal === 'email');
   const whatsapps = mensagens.filter((m) => m.canal === 'whatsapp');
   const manuais = mensagens.filter((m) => m.canal !== 'email' && m.canal !== 'whatsapp');
+  const fonteUrl = /^https?:\/\//i.test(prospect.fonte_url || '') ? prospect.fonte_url : '';
   const instagramConversacaoOficial = Boolean(
     prospect.sinais?.meta_instagram_user_id
-      && prospect.respondeu_em,
+      && instagramWindowOpen,
   );
   const agenda = reagendarRascunhos(emails);
+  const podeUsarWhatsApp = whatsappOptIn || whatsappWindowOpen;
 
   const texto = (m, campo) => (edicoes[m.id]?.[campo] ?? m[campo] ?? '');
   const editar = (m, campo, valor) => setEdicoes((e) => ({ ...e, [m.id]: { ...e[m.id], [campo]: valor } }));
@@ -70,6 +73,10 @@ export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
   const aprovar = () => executar(
     () => approveDrafts(prospect, emails, edicoes),
     `Sequência de ${prospect.nome} aprovada: a 1ª mensagem sai na próxima rodada de envio (dias úteis, 8h às 18h).`,
+  );
+  const aprovarManual = () => executar(
+    () => approveManualDrafts(manuais, edicoes),
+    `${prospect.nome} aprovado para contato manual. Ele está na fila; nada foi enviado.`,
   );
   const marcarEnviada = (m) => executar(
     () => markDraftSentManually(prospect, m, edicoes[m.id]),
@@ -120,7 +127,9 @@ export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
 
   return (
     <div className="rounded-xl border border-hagav-gold/30 bg-hagav-gold/5 p-3 space-y-3">
-      <p className="text-[11px] uppercase tracking-wider text-hagav-gold">Mensagens para aprovar</p>
+      <p className="text-[11px] uppercase tracking-wider text-hagav-gold">
+        {approvedManual ? 'Contato aprovado · envio manual' : 'Mensagens para aprovar'}
+      </p>
       {emails.length > 0 && (
         <div className="space-y-3">
           <p className="text-[11px] uppercase tracking-wider text-hagav-gray">Sequência por email ({emails.length} {emails.length === 1 ? 'mensagem' : 'mensagens'})</p>
@@ -180,13 +189,13 @@ export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
                   <button type="button" className="btn-ghost btn-sm" onClick={() => copiar(m)} disabled={busy}>
                     {copiado === m.id ? <Check size={13} /> : <Copy size={13} />} {copiado === m.id ? 'Copiado' : 'Copiar texto'}
                   </button>
-                  <button type="button" className="btn-gold btn-sm" onClick={() => enviarWhatsApp(m)} disabled={busy || !prospect.whatsapp || (!whatsappOptIn && !prospect.respondeu_em)}>
+                  <button type="button" className="btn-gold btn-sm" onClick={() => enviarWhatsApp(m)} disabled={busy || !prospect.whatsapp || !podeUsarWhatsApp}>
                     <MessageCircle size={13} /> {busy ? 'Enviando...' : 'Enviar pelo WhatsApp'}
                   </button>
                 </div>
               )}
               {!prospect.whatsapp && <p className="text-xs text-amber-200">Cadastre um WhatsApp válido neste prospect para habilitar o envio.</p>}
-              {prospect.whatsapp && !whatsappOptIn && !prospect.respondeu_em && (
+              {prospect.whatsapp && !podeUsarWhatsApp && (
                 <p className="text-xs text-amber-200">Marque o opt-in ou aguarde a pessoa iniciar a conversa para habilitar o envio.</p>
               )}
             </div>
@@ -197,7 +206,7 @@ export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
       {manuais.map((m) => (
         <div key={m.id} className="rounded-xl border border-hagav-border bg-hagav-surface p-3 space-y-2">
           <p className="text-[11px] text-hagav-gray">
-            {m.canal === 'instagram' ? (instagramConversacaoOficial ? 'DM no Instagram: envio oficial disponível dentro da janela de atendimento' : 'DM no Instagram: aguarde a pessoa iniciar a conversa para habilitar o envio oficial') : `Mensagem por ${m.canal}: envio manual`}
+            {approvedManual ? 'O perfil foi aprovado. Revise e faça o contato manualmente.' : (m.canal === 'instagram' ? (instagramConversacaoOficial ? 'DM no Instagram: envio oficial disponível dentro da janela de atendimento' : 'DM no Instagram: aguarde a pessoa iniciar a conversa para habilitar o envio oficial') : `Mensagem por ${m.canal}: envio manual`)}
           </p>
           <textarea
             className="hinput w-full text-sm leading-relaxed"
@@ -207,14 +216,60 @@ export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
             disabled={!canManage || busy}
             aria-label="Texto da mensagem"
           />
+          {prospect.whatsapp && !approvedManual && whatsapps.length === 0 && canManage && (
+            <label className="flex items-start gap-2 text-xs text-hagav-light">
+              <input
+                type="checkbox"
+                checked={whatsappOptIn}
+                onChange={alternarOptIn}
+                disabled={busy || optInBusy}
+                className="mt-0.5 accent-hagav-gold"
+              />
+              <span>
+                Confirmo que este contato autorizou mensagens no WhatsApp.
+                <span className="block text-[11px] text-hagav-gray">Marque somente se houver consentimento registrado fora do painel.</span>
+              </span>
+            </label>
+          )}
           {canManage && (
             <div className="flex flex-wrap gap-2">
               <button type="button" className="btn-ghost btn-sm" onClick={() => copiar(m)} disabled={busy}>
                 {copiado === m.id ? <Check size={13} /> : <Copy size={13} />} {copiado === m.id ? 'Copiado' : 'Copiar texto'}
               </button>
+              {fonteUrl && (
+                <a className="btn-ghost btn-sm" href={fonteUrl} target="_blank" rel="noreferrer">
+                  <ExternalLink size={13} /> Abrir fonte
+                </a>
+              )}
               {m.canal === 'instagram' && prospect.instagram && (
                 <a className="btn-ghost btn-sm" href={`https://ig.me/m/${prospect.instagram}`} target="_blank" rel="noreferrer">
                   <Instagram size={13} /> Abrir conversa
+                </a>
+              )}
+              {prospect.whatsapp && podeUsarWhatsApp && (
+                <a
+                  className="btn-ghost btn-sm"
+                  href={`https://wa.me/${String(prospect.whatsapp).replace(/\D/g, '')}?text=${encodeURIComponent(texto(m, 'corpo'))}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <MessageCircle size={13} /> Abrir WhatsApp
+                </a>
+              )}
+              {prospect.whatsapp && !podeUsarWhatsApp && (
+                <span className="inline-flex items-center gap-1 text-xs text-amber-200">WhatsApp sem opt-in</span>
+              )}
+              {prospect.email && (
+                <a
+                  className="btn-ghost btn-sm"
+                  href={`mailto:${prospect.email}?subject=${encodeURIComponent('Uma ideia para seus vídeos')}&body=${encodeURIComponent(texto(m, 'corpo'))}`}
+                >
+                  <Mail size={13} /> Abrir email
+                </a>
+              )}
+              {prospect.site && (
+                <a className="btn-ghost btn-sm" href={/^https?:\/\//i.test(prospect.site) ? prospect.site : `https://${prospect.site}`} target="_blank" rel="noreferrer">
+                  <ExternalLink size={13} /> Abrir site
                 </a>
               )}
               {m.canal === 'instagram' && (
@@ -235,7 +290,7 @@ export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
 
       {erro && <p className="text-xs text-red-300 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{erro}</p>}
 
-      {canManage && (
+      {canManage && !approvedManual && (
         <div className="border-t border-hagav-border pt-3">
           {reprovando ? (
             <div className="space-y-2">
@@ -252,6 +307,11 @@ export function PainelAprovacao({ prospect, mensagens, canManage, onDone }) {
               {emails.length > 0 && (
                 <button type="button" className="btn-gold btn-sm" onClick={aprovar} disabled={busy || !prospect.email}>
                   <ThumbsUp size={13} /> {busy ? 'Salvando...' : 'Aprovar e agendar'}
+                </button>
+              )}
+              {manuais.length > 0 && (
+                <button type="button" className="btn-gold btn-sm" onClick={aprovarManual} disabled={busy}>
+                  <ThumbsUp size={13} /> {busy ? 'Salvando...' : 'Aprovar para contato manual'}
                 </button>
               )}
               <button type="button" className="btn-ghost btn-sm" onClick={() => setReprovando(true)} disabled={busy}>
@@ -274,7 +334,8 @@ function CartaoPessoa({ item, onAbrir }) {
   const { prospect, mensagens, info } = item;
   const emails = mensagens.filter((m) => m.canal === 'email').length;
   const whatsapps = mensagens.filter((m) => m.canal === 'whatsapp').length;
-  const dms = mensagens.filter((m) => m.canal !== 'email' && m.canal !== 'whatsapp').length;
+  const dms = mensagens.filter((m) => m.canal === 'instagram').length;
+  const manuais = mensagens.filter((m) => m.canal === 'outro').length;
   return (
     <button
       type="button"
@@ -308,9 +369,24 @@ function CartaoPessoa({ item, onAbrir }) {
             <Instagram size={11} aria-hidden="true" /> DM
           </span>
         )}
+        {manuais > 0 && (
+          <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border border-hagav-border text-hagav-light">
+            <Copy size={11} aria-hidden="true" /> Manual
+          </span>
+        )}
         {whatsapps > 0 && (
           <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border border-hagav-border text-hagav-light">
             <MessageCircle size={11} aria-hidden="true" /> WhatsApp
+          </span>
+        )}
+        {prospect.whatsapp && whatsapps === 0 && (
+          <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border border-hagav-border text-hagav-light">
+            <MessageCircle size={11} aria-hidden="true" /> Contato WhatsApp
+          </span>
+        )}
+        {prospect.email && emails === 0 && (
+          <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border border-hagav-border text-hagav-light">
+            <Mail size={11} aria-hidden="true" /> Contato email
           </span>
         )}
       </span>
@@ -323,12 +399,18 @@ function CartaoPessoa({ item, onAbrir }) {
 }
 
 export default function AprovacaoView({ drafts, onAbrir }) {
+  const [nichoFiltro, setNichoFiltro] = useState('');
   const ordenados = useMemo(
     () => drafts
       .map((d) => ({ ...d, info: calcularChance(d.prospect) }))
       .sort((a, b) => b.info.chance - a.info.chance),
     [drafts],
   );
+  const nichos = useMemo(
+    () => [...new Set(ordenados.map((item) => item.prospect.nicho).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [ordenados],
+  );
+  const filtrados = nichoFiltro ? ordenados.filter((item) => item.prospect.nicho === nichoFiltro) : ordenados;
 
   if (!ordenados.length) {
     return (
@@ -342,14 +424,30 @@ export default function AprovacaoView({ drafts, onAbrir }) {
 
   return (
     <div className="space-y-3">
-      <p className={classNames('text-xs text-hagav-gray')}>
-        Ordenados pela chance de fechar. Clique numa pessoa para ver perfil, mensagens e aprovar ou reprovar. Nada é enviado sem aprovação.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-hagav-gray">
+          {filtrados.length} oportunidades · ordenadas pela chance de fechar. Revise o perfil e a mensagem; o executor não envia prospecção fria.
+        </p>
+        {nichos.length > 1 && (
+          <select value={nichoFiltro} onChange={(event) => setNichoFiltro(event.target.value)} className="hselect sm:w-64" aria-label="Filtrar oportunidades por nicho">
+            <option value="">Todos os nichos ({ordenados.length})</option>
+            {nichos.map((nicho) => (
+              <option key={nicho} value={nicho}>
+                {nicho} ({ordenados.filter((item) => item.prospect.nicho === nicho).length})
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {filtrados.length === 0 ? (
+        <p className="text-sm text-hagav-gray py-8 text-center">Nenhuma oportunidade neste nicho.</p>
+      ) : (
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {ordenados.map((item) => (
+        {filtrados.map((item) => (
           <CartaoPessoa key={item.prospect.id} item={item} onAbrir={onAbrir} />
         ))}
       </div>
+      )}
     </div>
   );
 }

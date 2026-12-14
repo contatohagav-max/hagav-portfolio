@@ -198,6 +198,8 @@ function scoreResult(result, learning = {}) {
   const reasons = [];
   const instagramHandle = extractInstagram(`${result?.url || ''} ${result?.content || ''} ${result?.raw_content || ''}`);
   const instagramUrl = instagramHandle ? `https://www.instagram.com/${instagramHandle}/` : '';
+  const host = hostOf(result?.url);
+  const titleEvidence = normalizeSearchText(result?.title || '');
   const youtubeUrl = extractPublicProfile(`${result?.url || ''} ${result?.content || ''} ${result?.raw_content || ''}`, /(?:youtube\.com|youtu\.be)\//i);
   const linkedinUrl = extractPublicProfile(`${result?.url || ''} ${result?.content || ''} ${result?.raw_content || ''}`, /linkedin\.com\//i);
   const email = extractEmail(`${result?.content || ''} ${result?.raw_content || ''}`);
@@ -214,8 +216,11 @@ function scoreResult(result, learning = {}) {
     marketingInvestment: /anuncios? ativ[oa]s?|campanha(?: de anuncios| de trafego pago)? ativ[oa]|investe em anuncios|investimento mensal em anuncios|trafego pago ativ[oa]|midia paga ativ[oa]/.test(haystack),
     recurringContent: /semanal|toda semana|semanalmente|mensal|todo dia|diariamente|serie de videos|conteudo recorrente|calendario editorial|retainer|contrato mensal|pacote mensal|producao continua/.test(haystack),
     repeatedOffer: /turmas|novas turmas|varios cursos|programas|assinatura|recorrente|acompanhamento continuo|agenda aberta/.test(haystack),
-    agencyOrVendor: /agencia de (marketing|trafego|publicidade|lancamento)|marketing (digital )?para (clinicas|medicos|advogados|psicologos)|gestao de trafego (pago )?para|trafego pago para (clinicas|medicos|advogados|psicologos)|empresa de marketing digital|servicos de (google|meta) ads|atuamos como agencia/.test(haystack),
-    editorialPage: /\/(blog|artigo|artigos|noticias|noticia|news|insights|guias|guide|tag|category)\//.test(path),
+    agencyOrVendor: /agencia de (marketing|trafego|publicidade|lancamento)|consultoria de marketing|marketing (digital )?para (clinicas|medicos|advogados|psicologos|profissionais|empresas)|gestao de trafego (pago )?para|trafego pago para (clinicas|medicos|advogados|psicologos)|empresa de marketing digital|servicos de (google|meta) ads|atuamos como agencia|criacao de (loja virtual|sites|ecommerce)|sites? profissional (para|de) advogados|paginas? profissionais? (web )?(para|de) advogados|plataforma (de sites?|para) advogados/.test(haystack),
+    editorialPage: /\/(blog|artigo|artigos|noticias|noticia|news|insights|guias|guide|tag|category)\//.test(path)
+      || /(^|\.)(blog|news|noticias|conteudo)\./i.test(host)
+      || /^(como|erros em|guia de|o que|dicas de|entenda|aprenda)\b/.test(titleEvidence),
+    marketplaceOrEvent: /(^|\.)(sympla\.com\.br|eventbrite\.com|hotmart\.com|kiwify\.com\.br|eduzz\.com)$/i.test(host),
     videoEditorCourse: /curso (de )?edicao de video|formacao (em )?edicao de video|aprender edicao de video/.test(haystack),
     publicInstagram: Boolean(instagramUrl),
     publicYoutube: Boolean(youtubeUrl),
@@ -273,6 +278,7 @@ function scoreResult(result, learning = {}) {
   if (signals.agencyOrVendor) reasons.push('página identificada como agência/fornecedor, não comprador');
   if (signals.editorialPage) reasons.push('URL de conteúdo editorial, não página do potencial comprador');
   if (signals.videoEditorCourse) reasons.push('página de curso para formar editores, não demanda de contratação');
+  if (signals.marketplaceOrEvent) reasons.push('página de evento/marketplace, não perfil do comprador');
 
   const followers = extractFollowers(haystack);
   let score = Object.values(factors).reduce((sum, value) => sum + value, 0);
@@ -307,7 +313,8 @@ function scoreResult(result, learning = {}) {
       && factors.potencial_recorrente >= 6
       && !signals.agencyOrVendor
       && !signals.editorialPage
-      && !signals.videoEditorCourse,
+      && !signals.videoEditorCourse
+      && !signals.marketplaceOrEvent,
   };
 }
 
@@ -743,9 +750,11 @@ export async function runProspeccao({ force = false } = {}) {
             ? 'agencia_ou_fornecedor'
             : scored.signals.editorialPage
               ? 'pagina_editorial'
-              : scored.signals.videoEditorCourse
-                ? 'curso_para_editores'
-                : scored.factors.capacidade_financeira < 8
+              : scored.signals.marketplaceOrEvent
+                ? 'marketplace_ou_evento'
+                : scored.signals.videoEditorCourse
+                  ? 'curso_para_editores'
+                  : scored.factors.capacidade_financeira < 8
             ? 'sinal_financeiro_insuficiente'
             : scored.factors.potencial_recorrente < 6
               ? 'potencial_recorrente_insuficiente'

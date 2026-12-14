@@ -79,6 +79,36 @@ const agencyPage = {
 assert.equal(scoreResult(agencyPage).qualification, false, 'agencia oferecendo marketing nao deve virar comprador');
 assert.equal(candidateFromResult(agencyPage, { provider: 'tavily', nicho: 'Medicina e saúde' }), null);
 
+const marketingConsultancy = {
+  title: 'LCL Consultoria | Conteúdo para profissionais e empresas',
+  content: 'Consultoria de marketing para profissionais e empresas. Publica Reels semanalmente, oferece programas e mantém campanhas de anúncios ativas. Instagram: @lclconsultoria.',
+  url: 'https://www.instagram.com/lclconsultoria/',
+};
+assert.equal(scoreResult(marketingConsultancy).qualification, false, 'consultoria que vende marketing e conteudo nao e compradora elegivel');
+assert.equal(candidateFromResult(marketingConsultancy, { provider: 'tavily', nicho: 'Empresários e especialistas' }), null);
+
+const editorialSubdomain = {
+  title: 'Erros em Marketing que reduzem suas vendas',
+  content: 'Empresa de cursos profissionais com matrículas abertas, vídeos semanais, mentoria e campanhas de anúncios ativas.',
+  url: 'https://blog.mestres.app/erros-em-marketing',
+};
+assert.equal(scoreResult(editorialSubdomain).qualification, false, 'artigo em subdominio editorial nao deve virar lead');
+
+const eventListing = {
+  title: 'Congresso de Negócios e Marketing Digital',
+  content: 'Especialista com curso online, turma aberta, Reels semanais, anúncios ativos, programa de mentoria e acompanhamento recorrente. Instagram: https://www.instagram.com/especialista.teste/.',
+  url: 'https://www.sympla.com.br/evento/congresso-de-negocios/12345',
+};
+assert.equal(scoreResult(eventListing).qualification, false, 'evento deve ser fonte de descoberta, nao identidade de lead');
+assert.equal(candidateFromResult(eventListing, { provider: 'tavily', nicho: 'Infoprodutores' }), null);
+
+const siteVendor = {
+  title: 'Brasil Advogados | Página profissional web para advogados',
+  content: 'Criação de sites profissionais para advogados. Nossa equipe vende páginas profissionais web para escritórios de advocacia.',
+  url: 'https://brasiladvogadosweb.example.com/',
+};
+assert.equal(scoreResult(siteVendor).qualification, false, 'fornecedor de sites para advogados nao deve ser comprador');
+
 const editorialLead = {
   title: 'Como usar Instagram e TikTok para atrair alunos',
   content: 'Escola de cursos profissionalizantes com vídeos semanais e matrículas abertas.',

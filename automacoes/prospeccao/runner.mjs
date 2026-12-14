@@ -14,6 +14,18 @@ function secret(value) {
   return String(value || '').replace(/[\u0000-\u0020\u007f]/g, '');
 }
 
+function apiFailureMessage(data, status) {
+  const details = data?.details && typeof data.details === 'object' ? data.details : {};
+  const safeDetail = String(details.message || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
+    .replace(/https?:\/\/\S+/gi, '[url]')
+    .slice(0, 180);
+  return [data?.error || `api_${status}`, `HTTP ${status}`, details.code && `DB ${details.code}`, safeDetail || null]
+    .filter(Boolean)
+    .join(': ');
+}
+
 const TOKEN = secret(process.env.AUTOMATION_TOKEN);
 const TAVILY_KEY = secret(process.env.TAVILY_API_KEY);
 const YOUTUBE_API_KEY = secret(process.env.YOUTUBE_API_KEY);
@@ -488,7 +500,7 @@ async function api(path, { method = 'GET', body } = {}) {
   const raw = await response.text();
   let data;
   try { data = raw ? JSON.parse(raw) : {}; } catch { data = {}; }
-  if (!response.ok || data.ok === false) throw new Error(data.error || `api_${response.status}`);
+  if (!response.ok || data.ok === false) throw new Error(apiFailureMessage(data, response.status));
   return data;
 }
 
@@ -570,6 +582,7 @@ export {
   scoreResult,
   searchYouTube,
   summarizePrecheck,
+  apiFailureMessage,
 };
 
 export async function runProspeccao({ force = false } = {}) {

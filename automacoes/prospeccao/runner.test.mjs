@@ -11,6 +11,7 @@ import {
   scoreResult,
   searchYouTube,
   summarizePrecheck,
+  apiFailureMessage,
 } from './runner.mjs';
 
 assert.equal(cadenceFrom({ metricas: { cadencia_minutos: 30 } }), 30);
@@ -112,6 +113,10 @@ assert.deepEqual(summarizePrecheck([
   sem_chave: 1,
   motivo_desconhecido: 0,
 });
+assert.equal(
+  apiFailureMessage({ error: 'supabase_error', details: { code: '23505', message: 'duplicate foo@bar.com https://example.com/path' } }, 502),
+  'supabase_error: HTTP 502: DB 23505: duplicate [email] [url]',
+);
 
 const limited = applyNicheQuota([
   { nicho: 'Medicina e saúde', score: 90 },

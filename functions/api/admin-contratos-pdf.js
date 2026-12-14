@@ -1142,13 +1142,13 @@ function buildTemplateValues(row, env, runtime = {}) {
     contrato?.cnpj_hagav,
     detalhes?.cnpj_hagav,
     firstEnvValue(env, ["HAGAV_CNPJ", "CNPJ_HAGAV"]),
-    "00.000.000/0000-00"
+    "34.271.613/0001-85"
   );
   const emailHagav = firstNonEmptyValue(
     contrato?.email_hagav,
     detalhes?.email_hagav,
     firstEnvValue(env, ["HAGAV_EMAIL", "EMAIL_HAGAV", "NEXT_PUBLIC_HAGAV_EMAIL"]),
-    "contato@hagav.com.br"
+    "contato.hagav@gmail.com"
   );
   const enderecoHagav = firstNonEmptyValue(
     contrato?.endereco_hagav,

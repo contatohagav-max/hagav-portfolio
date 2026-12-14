@@ -338,7 +338,7 @@ function candidateFromResult(result, queryInfo, learning = {}) {
   return {
     nome,
     empresa: '',
-    perfil: scored.signals.professional ? 'especialista' : (scored.signals.creator ? 'criador' : 'empresa'),
+    perfil: scored.signals.professional ? 'especialista' : (scored.signals.videoPresence ? 'criador' : 'empresa'),
     nicho,
     email: scored.email || undefined,
     whatsapp: whatsapp || undefined,
@@ -442,6 +442,33 @@ function applyNicheQuota(candidates, perNiche = MAX_NEW_PER_NICHE) {
   });
 }
 
+function summarizePrecheck(results = []) {
+  const counts = {
+    elegiveis_novos: 0,
+    ja_prospectados: 0,
+    descadastrados: 0,
+    ja_no_crm: 0,
+    sem_chave: 0,
+    motivo_desconhecido: 0,
+  };
+  for (const result of results) {
+    if (result?.novo) {
+      counts.elegiveis_novos += 1;
+    } else if (result?.ja_prospectado) {
+      counts.ja_prospectados += 1;
+    } else if (result?.descadastrado) {
+      counts.descadastrados += 1;
+    } else if (result?.ja_no_crm) {
+      counts.ja_no_crm += 1;
+    } else if (!result?.dedupe_key) {
+      counts.sem_chave += 1;
+    } else {
+      counts.motivo_desconhecido += 1;
+    }
+  }
+  return counts;
+}
+
 function localHour(date = new Date()) {
   return Number(new Intl.DateTimeFormat('en-US', { timeZone: TIMEZONE, hour: '2-digit', hour12: false }).format(date));
 }
@@ -542,6 +569,7 @@ export {
   extractFollowers,
   scoreResult,
   searchYouTube,
+  summarizePrecheck,
 };
 
 export async function runProspeccao({ force = false } = {}) {
@@ -587,6 +615,10 @@ export async function runProspeccao({ force = false } = {}) {
     duplicados: 0,
     ignorados_no_crm: 0,
     descartes_por_motivo: {},
+    descartes_prechecagem: summarizePrecheck([]),
+    candidatos_novos_elegiveis: 0,
+    limitados_por_cota: 0,
+    leads_inseridos: [],
     novos_por_nicho: {},
     faltam_por_nicho: {},
     alvo_por_nicho: MAX_NEW_PER_NICHE,
@@ -695,9 +727,12 @@ export async function runProspeccao({ force = false } = {}) {
         candidates.forEach((candidate, index) => {
           candidateKeysByUrl.set(candidate.fonte_url, checked.resultados?.[index]?.dedupe_key || candidateDedupeKey(candidate));
         });
+        metricas.descartes_prechecagem = summarizePrecheck(checked.resultados || []);
+        metricas.candidatos_novos_elegiveis = metricas.descartes_prechecagem.elegiveis_novos;
         return candidates.filter((candidate, index) => checked.resultados?.[index]?.novo);
       } catch (error) {
         metricas.bloqueadas.push(`checagem de duplicados: ${error.message}`);
+        metricas.prechecagem_indisponivel = true;
         return candidates;
       }
     };
@@ -724,6 +759,7 @@ export async function runProspeccao({ force = false } = {}) {
       newCandidates = await checkNovelCandidates(evaluated);
     }
     const candidates = applyNicheQuota(newCandidates);
+    metricas.limitados_por_cota = Math.max(0, newCandidates.length - candidates.length);
 
     metricas.resultados_unicos = unique.size;
     metricas.candidatos_avaliados = unique.size;
@@ -744,6 +780,19 @@ export async function runProspeccao({ force = false } = {}) {
       metricas.ignorados_no_crm = ignored.ja_no_crm?.length || 0;
       metricas.invalidos = ignored.invalidos?.length || 0;
       const insertedKeys = new Set((inserted.inseridos || []).map((item) => item.dedupe_key).filter(Boolean));
+      const candidateByKey = new Map(candidates.map((candidate) => [candidateKeysByUrl.get(candidate.fonte_url), candidate]));
+      metricas.leads_inseridos = (inserted.inseridos || []).flatMap((row) => {
+        const candidate = candidateByKey.get(row.dedupe_key);
+        return candidate ? [{
+          id: row.id,
+          nome: row.nome || candidate.nome,
+          nicho: candidate.nicho,
+          score: candidate.score,
+          fonte: candidate.fonte,
+          fonte_url: candidate.fonte_url,
+          mensagem_rascunho: candidate.mensagens?.[0]?.corpo || '',
+        }] : [];
+      });
       candidates.forEach((candidate) => {
         if (insertedKeys.has(candidateKeysByUrl.get(candidate.fonte_url))) {
           metricas.novos_por_nicho[candidate.nicho] = (metricas.novos_por_nicho[candidate.nicho] || 0) + 1;
@@ -773,7 +822,7 @@ export async function runProspeccao({ force = false } = {}) {
           ? `Os qualificados já estavam cadastrados ou foram bloqueados (${metricas.duplicados} duplicados, ${metricas.ignorados_no_crm} no CRM).`
           : '';
     const summary = `Rodada ${roundNumber}: ${metricas.pesquisas} consultas reais (${metricas.provedores_consultados.map((item) => `${item.provedor}: ${item.chamadas}`).join(', ')}); domínios/origens encontrados: ${sourceSummary}; ${metricas.resultados} resultados brutos, ${metricas.resultados_unicos} páginas únicas, ${metricas.candidatos_qualificados} qualificados pelo corte de 65/100 e ${metricas.novos} novos com mensagem personalizada em rascunho. ${metricas.conectores_indisponiveis.join(' ')} ${metricas.bloqueadas.length ? `Falhas: ${metricas.bloqueadas.slice(0, 2).join(' | ')}.` : ''} ${zeroReason}`.trim();
-    const status = metricas.bloqueadas.length || !metricas.novos ? 'parcial' : 'ok';
+    const status = metricas.bloqueadas.length || metricas.conectores_indisponiveis.length || !metricas.novos ? 'parcial' : 'ok';
     await closeRun(runId, status, summary, metricas, metricas.bloqueadas.length ? metricas.bloqueadas.join(' | ') : null);
     return { skipped: false, status, metricas, resumo: summary };
   } catch (error) {

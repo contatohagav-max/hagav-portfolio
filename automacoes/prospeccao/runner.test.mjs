@@ -10,6 +10,7 @@ import {
   fonteFor,
   scoreResult,
   searchYouTube,
+  summarizePrecheck,
 } from './runner.mjs';
 
 assert.equal(cadenceFrom({ metricas: { cadencia_minutos: 30 } }), 30);
@@ -61,6 +62,13 @@ assert.equal(candidate.sinais.oportunidade.servico_recomendado, 'Criativos de ca
 assert.match(candidate.mensagens[0].corpo, /recorrente/);
 assert.match(candidate.resumo, /não é comprovado/);
 
+const creatorCandidate = candidateFromResult({
+  title: 'Canal de culinária com cursos online',
+  content: 'Empresa de gastronomia com curso online, turma aberta, Reels semanais, anúncios ativos e programa recorrente.',
+  url: 'https://www.instagram.com/cozinha.da.ana/',
+}, { provider: 'tavily', nicho: 'Empresários e especialistas' });
+assert.equal(creatorCandidate?.perfil, 'criador');
+
 const lowSignal = candidateFromResult({
   title: 'Instagram',
   content: 'Perfil público no Instagram, 2 milhões de seguidores.',
@@ -89,6 +97,21 @@ assert.notEqual(expansion[0].query, buildQueryPlan(1)[0].query, 'expansao usa co
 assert.equal(buildYouTubeQueryPlan(1).provider, 'youtube_data_api');
 assert.match(buildYouTubeQueryPlan(1).query, /Brasil/);
 await assert.rejects(searchYouTube('medicos', ''), /YOUTUBE_API_KEY ausente/);
+
+assert.deepEqual(summarizePrecheck([
+  { novo: true, dedupe_key: 'site:a.com' },
+  { novo: false, dedupe_key: 'ig:existing', ja_prospectado: { id: 'p1', status: 'novo' } },
+  { novo: false, dedupe_key: 'crm:1', ja_no_crm: true },
+  { novo: false, dedupe_key: 'suppressed:1', descadastrado: true },
+  { novo: false, dedupe_key: null },
+]), {
+  elegiveis_novos: 1,
+  ja_prospectados: 1,
+  descadastrados: 1,
+  ja_no_crm: 1,
+  sem_chave: 1,
+  motivo_desconhecido: 0,
+});
 
 const limited = applyNicheQuota([
   { nicho: 'Medicina e saúde', score: 90 },

@@ -585,10 +585,25 @@ function ActivityPanel({ notifications, runs: todasExecucoes, onMarkAllRead, onO
                       <p>Domínios/origens dos resultados: {Object.entries(run.metricas.dominios_encontrados || {}).map(([source, count]) => `${source} (${count})`).join(' · ') || 'nenhum'}</p>
                       {run.metricas.conectores_indisponiveis?.length > 0 && <p className="text-amber-200">Conectores indisponíveis: {run.metricas.conectores_indisponiveis.join(' · ')}</p>}
                       {Object.keys(run.metricas.descartes_por_motivo || {}).length > 0 && <p>Descartes: {Object.entries(run.metricas.descartes_por_motivo).map(([reason, count]) => `${reason.replace(/_/g, ' ')} (${count})`).join(' · ')}</p>}
+                      {run.metricas.descartes_prechecagem && <p>Pré-checagem: {Object.entries(run.metricas.descartes_prechecagem).filter(([reason]) => reason !== 'elegiveis_novos').map(([reason, count]) => `${reason.replace(/_/g, ' ')} (${count})`).join(' · ') || 'sem descartes'} · {run.metricas.candidatos_novos_elegiveis || 0} elegíveis novos</p>}
                       {Object.keys(run.metricas.faltam_por_nicho || {}).length > 0 && <p>Nicho/meta: {Object.entries(run.metricas.faltam_por_nicho).map(([niche, missing]) => `${niche}: ${15 - missing}/15${missing ? ` (faltam ${missing})` : ''}`).join(' · ')}</p>}
+                      {run.metricas.limitados_por_cota > 0 && <p>Limitados pela cota por nicho: {run.metricas.limitados_por_cota}</p>}
+                      {(run.metricas.leads_inseridos || []).length > 0 && (
+                        <div className="max-h-64 space-y-2 overflow-y-auto rounded-lg border border-hagav-border p-2">
+                          <p className="text-hagav-white">Leads gravados e mensagens em rascunho</p>
+                          {run.metricas.leads_inseridos.map((lead) => (
+                            <div key={lead.id || lead.fonte_url} className="border-t border-hagav-border pt-2">
+                              <a className="text-hagav-gold hover:underline" href={lead.fonte_url} target="_blank" rel="noreferrer">
+                                {lead.nome} · {lead.nicho} · {lead.score}/100 · {lead.fonte}
+                              </a>
+                              {lead.mensagem_rascunho && <p className="mt-1 whitespace-pre-wrap">{lead.mensagem_rascunho}</p>}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       {(run.metricas.consultas_detalhadas || []).map((query, index) => (
                         <div key={`${run.id}-${index}`} className="border-l border-hagav-border pl-2">
-                          <p className="text-hagav-white">{query.provedor} · {query.nicho} · {query.resultados} resultados</p>
+                          <p className="text-hagav-white">{query.provedor} · {query.nicho} · {query.angulo} · {query.resultados} resultados</p>
                           <p className="break-words">{query.consulta}</p>
                           {query.erro && <p className="text-red-300">Falha: {query.erro}</p>}
                         </div>

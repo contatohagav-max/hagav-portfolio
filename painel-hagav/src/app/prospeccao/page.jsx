@@ -27,7 +27,7 @@ import {
 import Modal from '@/components/ui/Modal';
 import EmptyState from '@/components/ui/EmptyState';
 import AprovacaoView, { PainelAprovacao } from '@/components/prospeccao/AprovacaoView';
-import { ChanceBadge, FatoresChance, QuadranteTag } from '@/components/prospeccao/ChanceBadge';
+import { ChanceBadge, FatoresChance, QuadranteTag, QualificacaoBadge } from '@/components/prospeccao/ChanceBadge';
 import PerfilPreview from '@/components/prospeccao/PerfilPreview';
 import ComoAchei from '@/components/prospeccao/ComoAchei';
 import ChatRobo from '@/components/prospeccao/ChatRobo';
@@ -52,6 +52,7 @@ import {
   fetchProspectStatusCounts,
   fetchProspects,
   markNotificationsRead,
+  markProposalSent,
   registerReply,
   suppressProspect,
   updateProspect,
@@ -94,6 +95,10 @@ function StatusPill({ status }) {
   );
 }
 
+function hasProposalSent(prospect) {
+  return prospect?.status === 'em_conversa' && Boolean(prospect?.sinais?.comercial?.proposta_enviada_em);
+}
+
 function Kpi({ icon: Icon, label, value, hint, highlight = false, onClick }) {
   const content = (
     <>
@@ -126,6 +131,7 @@ function contactLine(prospect) {
 }
 
 function nextStepText(prospect) {
+  if (hasProposalSent(prospect)) return 'Aguardar retorno da proposta';
   switch (prospect.status) {
     case 'quer_conversar': return 'Equipe: assumir a conversa';
     case 'em_conversa': return prospect.responsavel ? `Com ${prospect.responsavel}` : 'Equipe conversando';
@@ -145,7 +151,7 @@ function ProspectsTable({ prospects, onSelect }) {
           <tr>
             <th>Prospect</th>
             <th>Contato</th>
-            <th>Chance</th>
+            <th>Qualificação</th>
             <th>Momento</th>
             <th>Status</th>
             <th>Último contato</th>
@@ -162,9 +168,9 @@ function ProspectsTable({ prospects, onSelect }) {
                 </p>
               </td>
               <td className="text-xs">{contactLine(prospect)}</td>
-              <td><ChanceBadge info={calcularChance(prospect)} /></td>
+              <td><QualificacaoBadge prospect={prospect} />{!prospect.sinais?.qualificacao && <ChanceBadge info={calcularChance(prospect)} />}</td>
               <td className="text-xs">{MOMENTO_LABELS[prospect.momento] || prospect.momento || '—'}</td>
-              <td><StatusPill status={prospect.status} /></td>
+              <td><StatusPill status={hasProposalSent(prospect) ? 'proposta_enviada' : prospect.status} /></td>
               <td className="text-xs">{prospect.ultimo_contato_em ? fmtRelative(prospect.ultimo_contato_em) : '—'}</td>
               <td className="text-xs text-hagav-gray">{nextStepText(prospect)}</td>
             </tr>
@@ -255,6 +261,10 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated, r
     () => updateProspect(prospect.id, { status: 'em_conversa', responsavel: actorEmail || prospect.responsavel }),
     'Conversa assumida. A automação parou de enviar mensagens para esse contato.',
   );
+  const propostaEnviada = () => run(
+    () => markProposalSent(prospect, actorEmail),
+    'Proposta marcada como enviada. A automação não fará novos contatos com essa pessoa.',
+  );
   const descartar = () => run(() => updateProspect(prospect.id, { status: 'descartado' }), 'Prospect descartado.');
   const semInteresse = () => run(() => updateProspect(prospect.id, { status: 'sem_interesse' }), 'Marcado como sem interesse.');
   const naoContatar = () => {
@@ -286,6 +296,7 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated, r
   };
 
   const chanceInfo = useMemo(() => calcularChance(prospect), [prospect]);
+  const hasQualification = Boolean(prospect.sinais?.qualificacao);
   const closed = ['convertido', 'descadastrado', 'descartado'].includes(prospect.status);
   const historico = rascunhos.length ? messages.filter((m) => m.status !== 'rascunho') : messages;
   const insideMessageWindow = (channel) => messages.some((message) => {
@@ -311,8 +322,7 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated, r
           ) : (
             <StatusPill status={prospect.status} />
           )}
-          <ChanceBadge info={chanceInfo} />
-          <QuadranteTag info={chanceInfo} />
+          {hasQualification ? <QualificacaoBadge prospect={prospect} /> : <><ChanceBadge info={chanceInfo} /><QuadranteTag info={chanceInfo} /></>}
           {prospect.momento && (
             <span className="text-[11px] px-2 py-0.5 rounded-full border border-hagav-border text-hagav-light">
               {MOMENTO_LABELS[prospect.momento] || prospect.momento}
@@ -334,7 +344,7 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated, r
           <div className="space-y-2">
             <p className="text-[11px] uppercase tracking-wider text-hagav-gray">Por que é um bom cliente</p>
             <p className="text-sm text-hagav-light whitespace-pre-wrap">{prospect.resumo || '—'}</p>
-            <FatoresChance info={chanceInfo} />
+            {!hasQualification && <FatoresChance info={chanceInfo} />}
           </div>
           <div className="space-y-2 text-sm">
             <p className="text-[11px] uppercase tracking-wider text-hagav-gray">Contato</p>
@@ -487,7 +497,12 @@ function ProspectDrawer({ prospect, canManage, actorEmail, onClose, onUpdated, r
                 </button>
                 {['quer_conversar', 'respondeu', 'em_conversa'].includes(prospect.status) && (
                   <button type="button" className="btn-ghost btn-sm" onClick={semInteresse} disabled={busy}>
-                    <XCircle size={13} /> Sem interesse
+                    <XCircle size={13} /> Marcar perdido
+                  </button>
+                )}
+                {prospect.status === 'em_conversa' && !prospect.sinais?.comercial?.proposta_enviada_em && (
+                  <button type="button" className="btn-ghost btn-sm" onClick={propostaEnviada} disabled={busy}>
+                    <Send size={13} /> Marcar proposta enviada
                   </button>
                 )}
                 {['novo', 'em_sequencia', 'nao_agora', 'sem_resposta'].includes(prospect.status) && !rascunhos.length && (
@@ -562,6 +577,25 @@ function ActivityPanel({ notifications, runs: todasExecucoes, onMarkAllRead, onO
                 </div>
                 {run.resumo && <p className="text-xs text-hagav-light mt-1 whitespace-pre-wrap">{run.resumo}</p>}
                 {run.erro && <p className="text-xs text-red-300 mt-1">{run.erro}</p>}
+                {run.tipo === 'prospeccao' && run.metricas && (
+                  <details className="mt-2 border-t border-hagav-border pt-2">
+                    <summary className="cursor-pointer text-xs text-hagav-gold">Ver consultas, origens e descartes</summary>
+                    <div className="mt-2 space-y-2 text-[11px] text-hagav-light">
+                      <p>Provedores chamados: {(run.metricas.provedores_consultados || []).map((item) => `${item.provedor} (${item.chamadas} consultas, ${item.resultados} resultados)`).join(' · ') || 'não registrado'}</p>
+                      <p>Domínios/origens dos resultados: {Object.entries(run.metricas.dominios_encontrados || {}).map(([source, count]) => `${source} (${count})`).join(' · ') || 'nenhum'}</p>
+                      {run.metricas.conectores_indisponiveis?.length > 0 && <p className="text-amber-200">Conectores indisponíveis: {run.metricas.conectores_indisponiveis.join(' · ')}</p>}
+                      {Object.keys(run.metricas.descartes_por_motivo || {}).length > 0 && <p>Descartes: {Object.entries(run.metricas.descartes_por_motivo).map(([reason, count]) => `${reason.replace(/_/g, ' ')} (${count})`).join(' · ')}</p>}
+                      {Object.keys(run.metricas.faltam_por_nicho || {}).length > 0 && <p>Nicho/meta: {Object.entries(run.metricas.faltam_por_nicho).map(([niche, missing]) => `${niche}: ${15 - missing}/15${missing ? ` (faltam ${missing})` : ''}`).join(' · ')}</p>}
+                      {(run.metricas.consultas_detalhadas || []).map((query, index) => (
+                        <div key={`${run.id}-${index}`} className="border-l border-hagav-border pl-2">
+                          <p className="text-hagav-white">{query.provedor} · {query.nicho} · {query.resultados} resultados</p>
+                          <p className="break-words">{query.consulta}</p>
+                          {query.erro && <p className="text-red-300">Falha: {query.erro}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                )}
               </div>
             ))}
           </div>
@@ -582,6 +616,7 @@ export default function ProspeccaoPage() {
   const [drafts, setDrafts] = useState([]);
   const [search, setSearch] = useState('');
   const [fonteFiltro, setFonteFiltro] = useState('');
+  const [sourceView, setSourceView] = useState('all');
   const [nichoFiltro, setNichoFiltro] = useState('');
   const [prospects, setProspects] = useState([]);
   const [counts, setCounts] = useState({});
@@ -615,8 +650,14 @@ export default function ProspeccaoPage() {
   const loadList = useCallback(async () => {
     if (!activeTab) return;
     const rows = await fetchProspects({ statuses: activeTab.statuses, search: search || undefined });
+    const splitProposal = rows.filter((row) => Boolean(row.sinais?.comercial?.proposta_enviada_em));
+    const list = activeTab.key === 'proposta_enviada'
+      ? splitProposal
+      : activeTab.key === 'em_conversa'
+        ? rows.filter((row) => !row.sinais?.comercial?.proposta_enviada_em)
+        : rows;
     // Listas de quem ainda nao respondeu ficam na ordem da chance de fechar
-    setProspects(['fila', 'em_sequencia', 'encerrados'].includes(activeTab.key) ? ordenarPorChance(rows) : rows);
+    setProspects(['fila', 'em_sequencia', 'encerrados', 'proposta_enviada'].includes(activeTab.key) ? ordenarPorChance(list) : list);
   }, [activeTab, search]);
 
   const loadAll = useCallback(async () => {
@@ -627,7 +668,11 @@ export default function ProspeccaoPage() {
       const { counts: countsData, rascunhos } = await loadSummary();
       if (!initialTabSet) {
         setInitialTabSet(true);
-        const firstWithItems = PROSPECT_TABS.find((t) => t.statuses.some((s) => countsData[s] > 0));
+        const firstWithItems = PROSPECT_TABS.find((t) => {
+          if (t.key === 'proposta_enviada') return (countsData.proposta_enviada || 0) > 0;
+          if (t.key === 'em_conversa') return (countsData.em_conversa || 0) > (countsData.proposta_enviada || 0);
+          return t.statuses.some((status) => countsData[status] > 0);
+        });
         const inicial = (countsData.quer_conversar || 0) > 0 ? 'quer_conversar' : (rascunhos > 0 ? 'aprovar' : firstWithItems?.key);
         if (inicial && inicial !== tab) {
           setTab(inicial);
@@ -658,6 +703,8 @@ export default function ProspeccaoPage() {
   const idsComRascunho = useMemo(() => new Set(drafts.map((d) => d.prospect.id)), [drafts]);
   // "Na fila" mostra so quem ja foi aprovado; quem tem rascunho fica em "Para aprovar"
   const tabCount = useCallback((t) => {
+    if (t.key === 'proposta_enviada') return counts.proposta_enviada || 0;
+    if (t.key === 'em_conversa') return Math.max(0, (counts.em_conversa || 0) - (counts.proposta_enviada || 0));
     const total = t.statuses.reduce((sum, s) => sum + (counts[s] || 0), 0);
     return t.key === 'fila' ? Math.max(0, total - drafts.filter((d) => d.prospect.status === 'novo').length) : total;
   }, [counts, drafts]);
@@ -670,9 +717,19 @@ export default function ProspeccaoPage() {
       const texto = `${p.fonte || ''} ${p.fonte_url || ''} ${p.perfil || ''}`.toLowerCase();
       const passaFonte = !fonteFiltro || (fonte?.match ? fonte.match.test(texto) : !casaAlguma(texto));
       const passaNicho = !nichoFiltro || p.nicho === nichoFiltro;
-      return passaFonte && passaNicho;
+      const achadoNoInstagram = p.fonte === 'instagram' || /instagram\.com\//i.test(p.fonte_url || '');
+      const passaVisao = sourceView === 'all' || (sourceView === 'instagram' ? achadoNoInstagram : !achadoNoInstagram);
+      return passaFonte && passaNicho && passaVisao;
     });
-  }, [tab, prospects, idsComRascunho, fonteFiltro, nichoFiltro]);
+  }, [tab, prospects, idsComRascunho, fonteFiltro, nichoFiltro, sourceView]);
+  const sourceCounts = useMemo(() => {
+    const base = tab === 'fila' ? prospects.filter((p) => !idsComRascunho.has(p.id)) : prospects;
+    return base.reduce((counts, p) => {
+      const instagram = p.fonte === 'instagram' || /instagram\.com\//i.test(p.fonte_url || '');
+      counts[instagram ? 'instagram' : 'outros'] += 1;
+      return counts;
+    }, { instagram: 0, outros: 0 });
+  }, [tab, prospects, idsComRascunho]);
   const nichosDisponiveis = useMemo(
     () => [...new Set(prospects.map((prospect) => prospect.nicho).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')),
     [prospects],
@@ -842,6 +899,24 @@ export default function ProspeccaoPage() {
         />
       ) : (
         <>
+          <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Origem da oportunidade">
+            {[
+              { key: 'all', label: 'Todas', count: sourceCounts.instagram + sourceCounts.outros },
+              { key: 'instagram', label: 'Encontradas no Instagram', count: sourceCounts.instagram },
+              { key: 'outros', label: 'Outras fontes', count: sourceCounts.outros },
+            ].map((source) => (
+              <button
+                key={source.key}
+                type="button"
+                role="tab"
+                aria-selected={sourceView === source.key}
+                onClick={() => setSourceView(source.key)}
+                className={classNames('btn-ghost btn-sm', sourceView === source.key && 'border-hagav-gold/40 text-hagav-gold')}
+              >
+                {source.label}<span className="text-[11px] text-hagav-gray">{source.count}</span>
+              </button>
+            ))}
+          </div>
           <div className="flex flex-col sm:flex-row gap-2">
             <div className="relative flex-1 max-w-md">
               <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-hagav-gray pointer-events-none" />
@@ -875,7 +950,11 @@ export default function ProspeccaoPage() {
               title={tab === 'quer_conversar' ? 'Ninguém esperando conversa agora' : 'Nada por aqui'}
               description={tab === 'quer_conversar'
                 ? 'Quando alguém responder com interesse, aparece aqui e você recebe um aviso.'
-                : 'A automação preenche esta lista conforme encontra e aborda novos contatos.'}
+                : sourceView === 'instagram'
+                  ? 'Perfis descobertos em páginas públicas do Instagram, separados de sites, diretórios e outras fontes.'
+                  : sourceView === 'outros'
+                    ? 'Empresas, profissionais e oportunidades encontrados em sites, YouTube, diretórios e comunidades públicas.'
+                    : 'A automação preenche esta lista com oportunidades de fontes públicas, com evidências e motivo de qualificação.'}
             />
           ) : (
             <ProspectsTable prospects={visiveis} onSelect={setSelected} />

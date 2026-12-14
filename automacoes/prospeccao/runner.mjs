@@ -5,9 +5,9 @@
 const CADENCIAS_VALIDAS = [30, 120, 180];
 const DEFAULT_CADENCE = 180;
 const MAX_NEW_PER_NICHE = 15;
-const MAX_QUERIES = 10;
+const MAX_EXPANSION_QUERIES = 10;
 const MAX_RESULTS_PER_QUERY = 15;
-const MIN_PROSPECT_SCORE = 35;
+const MIN_PROSPECT_SCORE = 65;
 const API_BASE = String(process.env.AUTOMATION_API_BASE || 'https://hagav.com.br/api/automacao').replace(/\/$/, '');
 
 function secret(value) {
@@ -16,43 +16,49 @@ function secret(value) {
 
 const TOKEN = secret(process.env.AUTOMATION_TOKEN);
 const TAVILY_KEY = secret(process.env.TAVILY_API_KEY);
+const YOUTUBE_API_KEY = secret(process.env.YOUTUBE_API_KEY);
 const TIMEZONE = process.env.TZ || 'America/Sao_Paulo';
 
 const NICHE_SEARCHES = [
-  { nicho: 'Infoprodutores e mentores', terms: 'curso online mentoria infoproduto lancamento', instagram: '"aula gratuita" OR "link na bio" OR "inscreva-se"' },
-  { nicho: 'Medicina e saúde', terms: 'medico clinica saude especialista', instagram: 'consulta OR clinica OR especialista' },
-  { nicho: 'Psicologia', terms: 'psicologo psicologa terapia saude mental', instagram: 'terapia OR psicologia OR atendimento' },
-  { nicho: 'Advocacia', terms: 'advogado advogada escritorio advocacia', instagram: 'direito OR advocacia OR consultoria' },
-  { nicho: 'Idiomas e educação', terms: 'professor ingles espanhol curso idioma', instagram: 'ingles OR espanhol OR aulas' },
-  { nicho: 'Beleza e perfumaria', terms: 'beleza cosmeticos perfume loja marca', instagram: 'beleza OR perfume OR cosmeticos' },
-  { nicho: 'Fitness e nutrição', terms: 'personal trainer nutricionista academia', instagram: 'treino OR nutricao OR consultoria' },
-  { nicho: 'Gastronomia e negócios locais', terms: 'restaurante gastronomia chef confeitaria', instagram: 'cardapio OR encomendas OR restaurante' },
+  { nicho: 'Medicina e saúde', terms: 'medico especialista clinica consultorio saude', aliases: 'dermatologista cardiologista dentista cirurgiao' },
+  { nicho: 'Advocacia', terms: 'advogado escritorio advocacia direito', aliases: 'advogado empresarial tributario trabalhista' },
+  { nicho: 'Psicologia', terms: 'psicologo psicologa clinica terapia', aliases: 'terapia online saude mental' },
+  { nicho: 'Infoprodutores', terms: 'infoprodutor curso online lancamento', aliases: 'curso digital turma aberta inscricoes' },
+  { nicho: 'Mentores e consultores', terms: 'mentor mentoria consultor consultoria especialista', aliases: 'programa de acompanhamento consultoria empresarial' },
+  { nicho: 'Cursos de idiomas', terms: 'curso de idiomas escola de ingles professor', aliases: 'ingles espanhol frances matriculas' },
+  { nicho: 'Cursos profissionalizantes', terms: 'curso profissionalizante escola tecnica formacao', aliases: 'capacitação certificacao turma aberta' },
+  { nicho: 'E-commerce', terms: 'loja virtual ecommerce marca brasileira', aliases: 'lancamento de produto compre online' },
+  { nicho: 'Perfumes e beleza', terms: 'marca de perfume cosmeticos beleza estetica', aliases: 'skincare perfumaria loja online' },
+  { nicho: 'Empresários e especialistas', terms: 'fundador empresario especialista negocio', aliases: 'palestrante consultor autor executivo' },
+];
+
+const SEARCH_ANGLES = [
+  (niche) => `(${niche.terms} OR ${niche.aliases}) Brasil Instagram profissional publica videos Reels conteudo`,
+  (niche) => `(${niche.terms} OR ${niche.aliases}) Brasil turma aberta inscricoes lancamento aula gratuita Instagram`,
+  (niche) => `site:instagram.com (${niche.terms}) Brasil perfil profissional agenda curso consultoria`,
+  (niche) => `site:youtube.com (${niche.terms} OR ${niche.aliases}) Brasil canal aulas entrevistas videos`,
+  (niche) => `(${niche.terms}) Brasil anuncio campanha trafego pago video marca empresa`,
+  (niche) => `(${niche.terms} OR ${niche.aliases}) Brasil palestrante evento congresso podcast especialista`,
+  (niche) => `(${niche.terms}) Brasil conteudo semanal Reels videos Instagram consultorio escritorio escola`,
+  (niche) => `(${niche.terms} OR ${niche.aliases}) Brasil "editor de video" OR "edicao de video" contratacao`,
+  (niche) => `(${niche.terms}) Brasil site oficial contato equipe comercial curso servicos`,
+  (niche) => `site:linkedin.com/in OR site:linkedin.com/company (${niche.terms}) Brasil fundador diretor especialista`,
 ];
 
 const EXTRA_SEARCHES = [
-  { fonte: 'meta_ads', query: 'site:facebook.com/ads/library curso mentoria Brasil anuncios ativos', nicho: 'Infoprodutores e mentores' },
-  { fonte: 'youtube', query: 'site:youtube.com/@ curso online mentoria Brasil canal', nicho: 'Infoprodutores e mentores' },
-  { fonte: 'threads', query: 'site:threads.net curso mentoria lancamento criador Brasil', nicho: 'Infoprodutores e mentores' },
-  { fonte: 'workana', query: 'site:workana.com/job "edicao de video" OR "editor de video" Brasil', nicho: 'Demanda ativa por edicao' },
-  { fonte: '99freelas', query: 'site:99freelas.com.br/project "edicao de video" OR "editor de video"', nicho: 'Demanda ativa por edicao' },
-  { fonte: 'linkedin', query: 'site:linkedin.com/posts "editor de video" contratando Brasil', nicho: 'Demanda ativa por edicao' },
-  { fonte: 'linkedin', query: 'site:linkedin.com/in professor curso online mentor Brasil criador', nicho: 'Infoprodutores e mentores' },
-  { fonte: 'web', query: 'site:reddit.com ("editor de video" OR "edicao de video") Brasil contratar OR indicacao', nicho: 'Demanda ativa por edicao' },
-  { fonte: 'marketplaces', query: 'site:hotmart.com OR site:kiwify.com.br curso online mentoria Brasil produtor', nicho: 'Infoprodutores e mentores' },
-  { fonte: 'web', query: 'site:tiktok.com/@ curso mentoria Brasil criador profissional', nicho: 'Criadores e especialistas' },
-  { fonte: 'facebook', query: 'site:facebook.com curso mentoria "inscricoes abertas" Brasil Instagram', nicho: 'Infoprodutores e mentores' },
-  { fonte: 'web', query: 'curso online "lista de espera" OR "inscricoes abertas" Instagram Brasil', nicho: 'Infoprodutores e mentores' },
-  { fonte: 'web', query: 'criador de conteudo profissional Instagram Brasil curso consultoria', nicho: 'Criadores e especialistas' },
-  { fonte: 'youtube', query: 'canal brasileiro lancamento curso online Instagram produtor', nicho: 'Infoprodutores e mentores' },
-  { fonte: 'web', query: 'site:instagram.com "contrate" editor video OR reels Brasil', nicho: 'Demanda ativa por edicao' },
-  { fonte: 'web', query: 'site:google.com/maps clinica psicologia advogado restaurante Instagram Brasil', nicho: 'Negocios locais' },
-  { fonte: 'web', query: 'forum Brasil empreendedor procura editor de video reels contratacao', nicho: 'Demanda ativa por edicao' },
+  { query: 'site:workana.com/job OR site:99freelas.com.br/project "edicao de video" OR "editor de video" Brasil contratacao', nicho: 'Demanda ativa por edição' },
+  { query: 'site:reddit.com OR site:threads.net Brasil empreendedor "editor de video" OR "edicao de reels"', nicho: 'Demanda ativa por edição' },
+  { query: 'site:facebook.com/ads/library Brasil curso mentoria anuncio ativo anunciante', nicho: 'Anunciantes e infoprodutores' },
+  { query: 'site:github.com ("looking for a video editor" OR "need video editor" OR "video editing") startup founder creator', nicho: 'Demanda ativa por edição' },
+  { query: 'site:hotmart.com OR site:kiwify.com.br OR site:eduzz.com curso online produtor Brasil', nicho: 'Infoprodutores' },
+  { query: 'Brasil evento congresso palestrante especialista curso Instagram videos', nicho: 'Empresários e especialistas' },
+  { query: 'Brasil empresa procurando editor de video criativos Reels conteudo marca', nicho: 'Demanda ativa por edição' },
 ];
 
 const RESERVED_INSTAGRAM_PATHS = new Set([
   'p', 'reel', 'reels', 'stories', 'explore', 'accounts', 'about', 'direct', 'tv', 'share', 'developer',
 ]);
-const NON_BUSINESS_HOSTS = /(^|\.)(instagram\.com|threads\.net|threads\.com|facebook\.com|fb\.com|linkedin\.com|youtube\.com|youtu\.be|tiktok\.com|x\.com|twitter\.com|google\.com|workana\.com|99freelas\.com\.br|hotmart\.com|kiwify\.com|eduzz\.com|linktr\.ee)$/i;
+const NON_BUSINESS_HOSTS = /(^|\.)(instagram\.com|threads\.net|threads\.com|facebook\.com|fb\.com|linkedin\.com|youtube\.com|youtu\.be|tiktok\.com|x\.com|twitter\.com|google\.com|workana\.com|99freelas\.com\.br|hotmart\.com|kiwify\.com|eduzz\.com|linktr\.ee|github\.com)$/i;
 
 function text(value, max = 2000) {
   return String(value ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -84,8 +90,21 @@ function canonicalUrl(value) {
   }
 }
 
+function candidateDedupeKey(candidate) {
+  const email = String(candidate?.email || '').trim().toLowerCase();
+  const instagram = String(candidate?.instagram || '').trim().toLowerCase().replace(/^@/, '');
+  const site = hostOf(/^https?:\/\//i.test(String(candidate?.site || '')) ? candidate.site : `https://${candidate?.site || ''}`);
+  const sourceUrl = canonicalUrl(candidate?.fonte_url);
+  if (email) return `email:${email}`;
+  if (instagram) return `ig:${instagram}`;
+  if (site) return `site:${site}`;
+  if (sourceUrl) return `url:${sourceUrl}`;
+  return '';
+}
+
 function fonteFor(url, fallback = 'web') {
   const host = hostOf(url);
+  if (host.includes('github.com')) return 'github';
   if (host.includes('threads.net') || host.includes('threads.com')) return 'threads';
   if (host.includes('reddit.com')) return 'reddit';
   if (host.includes('workana.com')) return 'workana';
@@ -114,6 +133,20 @@ function extractInstagram(value) {
     } catch { /* Ignore malformed links in snippets. */ }
   }
   return '';
+}
+
+function extractPublicProfile(value, pattern) {
+  const urls = String(value || '').match(/https?:\/\/[^\s<>"'`]+/ig) || [];
+  for (const candidate of urls) {
+    const cleaned = candidate.replace(/[),.;]+$/, '');
+    if (pattern.test(cleaned)) return canonicalUrl(cleaned);
+  }
+  return '';
+}
+
+function extractCity(value) {
+  const match = String(value || '').match(/\b(?:em|na cidade de|localizado em)\s+([A-ZÀ-Ú][A-Za-zÀ-ÿ' -]{2,35})\s*[-/]\s*([A-Z]{2})\b/i);
+  return match ? `${match[1].trim()} - ${match[2]}` : '';
 }
 
 function extractWhatsapp(value) {
@@ -147,48 +180,107 @@ function sourceEvidence(result) {
 function scoreResult(result, learning = {}) {
   const haystack = sourceEvidence(result);
   const reasons = [];
-  let score = 0;
-  const signals = {
-    creator: /criador|criadora|criador de conteudo|criadora de conteudo|influenciador|influenciadora|youtube|reels|canal|podcast|video|videoaula/.test(haystack),
-    offer: /curso|mentoria|consultoria|treinamento|inscricao|matricula|produto digital|infoproduto|agende|agenda|clinica|loja|aulas|programa|encomendas/.test(haystack),
-    acquisition: /lancamento|lista de espera|aula gratuita|webinar|masterclass|link na bio|inscreva|captacao|trafego|anuncio|meta ads|vagas abertas|turma aberta/.test(haystack),
-    activeDemand: /procuro editor|preciso de editor|contratando editor|vaga para editor|edicao de video|editor de video|edicao de reels/.test(haystack),
-    professional: /medico|medica|psicologo|psicologa|advogado|advogada|professor|professora|nutricionista|personal trainer|dentista|especialista/.test(haystack),
-  };
-  if (signals.creator) { score += 18; reasons.push('presenca de conteudo em video'); }
-  if (signals.offer) { score += 22; reasons.push('sinal de oferta ou servico comercial'); }
-  if (signals.acquisition) { score += 18; reasons.push('sinal de captacao, turma ou campanha'); }
-  if (signals.activeDemand) { score += 30; reasons.push('demanda publica por edicao de video'); }
-  if (signals.professional) { score += 10; reasons.push('atividade profissional identificavel'); }
-  if (extractInstagram(`${result?.url || ''} ${result?.content || ''}`)) { score += 15; reasons.push('perfil publico do Instagram identificado'); }
+  const instagramHandle = extractInstagram(`${result?.url || ''} ${result?.content || ''} ${result?.raw_content || ''}`);
+  const instagramUrl = instagramHandle ? `https://www.instagram.com/${instagramHandle}/` : '';
+  const youtubeUrl = extractPublicProfile(`${result?.url || ''} ${result?.content || ''} ${result?.raw_content || ''}`, /(?:youtube\.com|youtu\.be)\//i);
+  const linkedinUrl = extractPublicProfile(`${result?.url || ''} ${result?.content || ''} ${result?.raw_content || ''}`, /linkedin\.com\//i);
   const email = extractEmail(`${result?.content || ''} ${result?.raw_content || ''}`);
-  const website = extractWebsite(result);
+  const website = extractWebsite(result) || extractPublicProfile(`${result?.content || ''} ${result?.raw_content || ''}`, /https?:\/\/(?![^/]*(?:instagram|youtube|linkedin|facebook|tiktok|threads|twitter|x\.com|reddit|workana|99freelas))/i);
+  const signals = {
+    videoPresence: /reels?|shorts|videos?|videoaulas?|canal no youtube|podcast|conteudo audiovisual/.test(haystack),
+    offer: /curso|mentoria|consultoria|treinamento|inscricao|matricula|produto digital|infoproduto|agende|agenda|clinica|consultorio|escritorio|loja|aulas|programa|encomendas|servicos/.test(haystack),
+    acquisition: /lancamento|lista de espera|aula gratuita|webinar|masterclass|link na bio|inscreva|captacao|trafego|anuncio|meta ads|vagas abertas|turma aberta|matriculas abertas/.test(haystack),
+    activeDemand: /procuro editor|preciso de editor|contratando editor|vaga para editor|edicao de video|editor de video|edicao de reels|criativos? para anuncios?/.test(haystack),
+    professional: /medico|medica|psicologo|psicologa|advogado|advogada|professor|professora|nutricionista|personal trainer|dentista|especialista|consultor|consultora/.test(haystack),
+    highValueOffer: /mentoria|consultoria|programa premium|alto valor|turma|lancamento|curso profissionalizante|procedimento|tratamento|plano anual/.test(haystack),
+    establishedBusiness: /clinica|consultorio|escritorio|empresa|agencia|escola|e-commerce|ecommerce|marca propria|loja virtual|unidade|equipe|fundador|fundadora/.test(haystack),
+    marketingInvestment: /anuncios ativos|anuncio ativo|trafego pago|campanha de anuncios|meta ads|google ads|patrocinad[oa]|campanha paga/.test(haystack),
+    recurringContent: /semanal|toda semana|semanalmente|mensal|todo dia|diariamente|serie de videos|conteudo recorrente|calendario editorial|retainer|contrato mensal|pacote mensal|producao continua/.test(haystack),
+    repeatedOffer: /turmas|novas turmas|varios cursos|programas|assinatura|recorrente|acompanhamento continuo|agenda aberta/.test(haystack),
+    publicInstagram: Boolean(instagramUrl),
+    publicYoutube: Boolean(youtubeUrl),
+    publicLinkedin: Boolean(linkedinUrl),
+    publicEmail: Boolean(email),
+    publicWebsite: Boolean(website),
+    recentActivity: Boolean(result?.published_date && Date.now() - new Date(result.published_date).getTime() >= 0 && Date.now() - new Date(result.published_date).getTime() <= 180 * 24 * 60 * 60 * 1000),
+  };
+
+  const clamp = (value, max) => Math.max(0, Math.min(max, value));
+  const factors = {
+    capacidade_financeira: clamp(
+      (signals.establishedBusiness ? 8 : 0)
+      + (signals.offer ? 5 : 0)
+      + (signals.highValueOffer ? 7 : 0)
+      + (signals.marketingInvestment ? 5 : 0),
+      25,
+    ),
+    necessidade_de_posicionamento: clamp(
+      (signals.activeDemand ? 25 : 0)
+      + (signals.videoPresence && signals.acquisition ? 12 : 0)
+      + (signals.videoPresence && signals.offer ? 8 : 0)
+      + (signals.recurringContent ? 5 : 0),
+      25,
+    ),
+    potencial_recorrente: clamp(
+      (signals.recurringContent ? 8 : 0)
+      + (signals.offer ? 6 : 0)
+      + (signals.repeatedOffer ? 6 : 0),
+      20,
+    ),
+    presenca_digital: clamp(
+      (signals.publicInstagram ? 5 : 0)
+      + (signals.publicYoutube ? 5 : 0)
+      + (signals.publicWebsite || signals.publicLinkedin ? 3 : 0)
+      + (signals.recentActivity ? 2 : 0),
+      15,
+    ),
+    contactabilidade: clamp(
+      (signals.publicEmail ? 8 : 0)
+      + (signals.publicInstagram ? 4 : 0)
+      + (signals.publicWebsite || signals.publicLinkedin ? 3 : 0),
+      15,
+    ),
+  };
+  let adjustment = 0;
+  if (signals.activeDemand) reasons.push('demanda publica explicita por edicao/criativos');
+  if (signals.acquisition) reasons.push('oferta, turma ou captacao comercial visivel');
+  if (signals.videoPresence) reasons.push('presenca publica de conteudo em video');
+  if (signals.establishedBusiness) reasons.push('sinal publico de negocio estabelecido');
+  if (signals.marketingInvestment) reasons.push('sinal publico de investimento em marketing');
+  if (signals.recurringContent || signals.repeatedOffer) reasons.push('indicios de necessidade recorrente');
+  if (signals.publicInstagram || signals.publicYoutube || signals.publicLinkedin) reasons.push('perfil publico verificavel');
+  if (email || website) reasons.push('rota publica de contato/site identificada');
+
   const followers = extractFollowers(haystack);
-  if (email || website) { score += 8; reasons.push('rota publica de contato ou site'); }
-  if (result?.published_date) { score += 4; reasons.push('resultado com data publica'); }
-  const coreSignals = Number(signals.creator) + Number(signals.offer) + Number(signals.acquisition);
-  const socialProfile = Boolean(extractInstagram(`${result?.url || ''} ${result?.content || ''}`));
-  if (coreSignals >= 2 || signals.activeDemand) score += 10;
-  else if (signals.professional && (signals.offer || signals.acquisition) && socialProfile) score += 5;
-  else score = Math.min(score, 30);
+  let score = Object.values(factors).reduce((sum, value) => sum + value, 0);
   const rejectionCounts = learning.rejectionCounts || {};
   if (rejectionCounts['Já tem editor ou agência'] && /ja tem editor|editor interno|equipe interna de edicao|ja trabalha com agencia/i.test(haystack)) {
-    score -= 25;
+    adjustment -= 20;
     reasons.push('ajustado por rejeicoes anteriores: estrutura de edicao ja existe');
   }
-  if (rejectionCounts['Grande demais'] && followers && followers > 1_000_000) {
-    score -= 15;
-    reasons.push('ajustado por rejeicoes anteriores: audiencia muito grande');
-  }
   if (rejectionCounts['Momento errado'] && !signals.acquisition && !signals.activeDemand) {
-    score -= 10;
+    adjustment -= 5;
     reasons.push('ajustado por rejeicoes anteriores: sem sinal de momento de compra');
   }
   if (Array.isArray(learning.preferredNiches) && learning.preferredNiches.some((niche) => haystack.includes(normalizeSearchText(niche)))) {
-    score += 5;
+    adjustment += 3;
     reasons.push('nicho semelhante a oportunidades que avancaram');
   }
-  return { score: Math.max(0, Math.min(100, score)), reasons, email, website, followers, signals };
+  score = Math.max(0, Math.min(100, score + adjustment));
+  return {
+    score,
+    reasons,
+    email,
+    website,
+    followers,
+    instagramUrl,
+    youtubeUrl,
+    linkedinUrl,
+    city: extractCity(`${result?.title || ''} ${result?.content || ''} ${result?.raw_content || ''}`),
+    signals,
+    factors,
+    qualification: score >= MIN_PROSPECT_SCORE && factors.capacidade_financeira >= 8 && factors.potencial_recorrente >= 6,
+  };
 }
 
 function inferNiche(value, fallback = 'Criadores e especialistas') {
@@ -196,24 +288,27 @@ function inferNiche(value, fallback = 'Criadores e especialistas') {
   if (/psicolog|terapia|saude mental/.test(haystack)) return 'Psicologia';
   if (/medic|clinica|dentista|saude|hospital/.test(haystack)) return 'Medicina e saúde';
   if (/advog|advocacia|direito|juridic/.test(haystack)) return 'Advocacia';
-  if (/idioma|ingles|espanhol|frances|professor|aulas/.test(haystack)) return 'Idiomas e educação';
-  if (/perfume|beleza|cosmet|estetica|skincare/.test(haystack)) return 'Beleza e perfumaria';
-  if (/personal trainer|fitness|academia|nutricion|treino/.test(haystack)) return 'Fitness e nutrição';
-  if (/restaurante|gastronomia|chef|confeitaria|cardapio/.test(haystack)) return 'Gastronomia e negócios locais';
-  if (/curso|mentoria|infoproduto|lancamento|coprodu|webinar/.test(haystack)) return 'Infoprodutores e mentores';
+  if (/profissionalizante|curso tecnico|formacao tecnica|certificacao/.test(haystack)) return 'Cursos profissionalizantes';
+  if (/idioma|ingles|espanhol|frances|professor|aulas/.test(haystack)) return 'Cursos de idiomas';
+  if (/perfume|beleza|cosmet|estetica|skincare/.test(haystack)) return 'Perfumes e beleza';
+  if (/e-commerce|ecommerce|loja virtual|comercio eletronico/.test(haystack)) return 'E-commerce';
+  if (/curso|mentoria|infoproduto|lancamento|coprodu|webinar/.test(haystack)) return 'Infoprodutores';
+  if (/mentor|consultor|consultoria/.test(haystack)) return 'Mentores e consultores';
+  if (/fundador|empresario|executivo|palestrante|especialista/.test(haystack)) return 'Empresários e especialistas';
   return fallback || 'Criadores e especialistas';
 }
 
 function buildManualMessage({ nome, nicho, signals }) {
+  const greeting = nome && !String(nome).startsWith('@') && !/^https?:/i.test(nome) ? ` ${nome.split(/[|·–—-]/)[0].trim()}` : '';
   if (signals.activeDemand) {
-    return `Olá, ${nome}! Vi sua publicação procurando apoio com edição de vídeo. Somos a HAGAV Studio e trabalhamos com Reels, cortes e criativos, com valores normalmente entre R$ 30 e R$ 120 por vídeo conforme a complexidade. Ainda está buscando um parceiro para esse projeto?`;
+    return `Olá${greeting}! Encontrei sua chamada pública por apoio com edição de vídeo. A HAGAV Studio atende projetos de Reels, cortes e criativos e também estrutura produção recorrente. Ainda está buscando um parceiro para isso?`;
   }
   const contexto = signals.acquisition
-    ? 'Vi sinais públicos de divulgação de oferta, turma ou captação de audiência.'
-    : signals.offer
-      ? `Vi que você apresenta produtos ou serviços na área de ${nicho.toLowerCase()}.`
-      : `Encontrei sua página pública na área de ${nicho.toLowerCase()}.`;
-  return `Olá, ${nome}! ${contexto} A HAGAV Studio ajuda profissionais e marcas com edição de Reels, cortes e criativos, normalmente entre R$ 30 e R$ 120 por vídeo conforme a complexidade. Faz sentido eu te enviar alguns exemplos do nosso trabalho?`;
+    ? 'Encontrei sua divulgação pública de uma oferta/campanha.'
+    : signals.videoPresence
+      ? `Encontrei seu conteúdo público em vídeo na área de ${nicho.toLowerCase()}.`
+      : `Encontrei sua presença profissional pública na área de ${nicho.toLowerCase()}.`;
+  return `Olá${greeting}! ${contexto} A HAGAV Studio ajuda negócios a manter uma produção consistente de Reels, cortes e criativos. Faz sentido conversar sobre uma operação recorrente de vídeo para sua marca?`;
 }
 
 function candidateFromResult(result, queryInfo, learning = {}) {
@@ -222,7 +317,7 @@ function candidateFromResult(result, queryInfo, learning = {}) {
   if (!url || !host) return null;
   const sourceText = text(`${result?.title || ''} ${result?.content || ''} ${result?.raw_content || ''}`, 700);
   const scored = scoreResult(result, learning);
-  if (scored.score < MIN_PROSPECT_SCORE) return null;
+  if (!scored.qualification) return null;
   const instagram = extractInstagram(`${url} ${result?.content || ''} ${result?.raw_content || ''}`);
   const whatsapp = extractWhatsapp(`${result?.content || ''} ${result?.raw_content || ''}`);
   const genericTitle = /^(instagram|facebook|threads|youtube|linkedin|perfil|pagina|página)(\s*[·|–—-].*)?$/i;
@@ -230,9 +325,8 @@ function candidateFromResult(result, queryInfo, learning = {}) {
     .replace(/\s+[|–—-]\s+(LinkedIn|Instagram|Threads|Workana|99Freelas|YouTube).*$/i, '')
     .trim();
   const nome = (!title || genericTitle.test(title)) ? (instagram ? `@${instagram}` : host) : title;
-  const nicheText = `${sourceText} ${queryInfo?.nicho || ''}`;
   const nicho = inferNiche(sourceText, queryInfo?.nicho);
-  const fonte = fonteFor(url, queryInfo?.fonte || 'web');
+  const fonte = fonteFor(url, 'web');
   const mensagens = [{
     canal: instagram ? 'instagram' : 'outro',
     etapa: 1,
@@ -243,9 +337,9 @@ function candidateFromResult(result, queryInfo, learning = {}) {
   const evidence = text(result?.content || result?.raw_content || result?.title, 280);
   return {
     nome,
-    empresa: nome,
+    empresa: '',
     perfil: scored.signals.professional ? 'especialista' : (scored.signals.creator ? 'criador' : 'empresa'),
-    nicho: inferNiche(nicheText, nicho),
+    nicho,
     email: scored.email || undefined,
     whatsapp: whatsapp || undefined,
     instagram: instagram || undefined,
@@ -254,45 +348,87 @@ function candidateFromResult(result, queryInfo, learning = {}) {
     fonte,
     fonte_url: url,
     score: scored.score,
-    score_motivos: scored.reasons.join('; '),
+    score_motivos: [
+      `Capacidade financeira potencial ${scored.factors.capacidade_financeira}/25`,
+      `Necessidade de posicionamento ${scored.factors.necessidade_de_posicionamento}/25`,
+      `Potencial recorrente ${scored.factors.potencial_recorrente}/20`,
+      `Presença digital ${scored.factors.presenca_digital}/15`,
+      `Contactabilidade ${scored.factors.contactabilidade}/15`,
+      ...scored.reasons,
+    ].join('; '),
     momento: scored.signals.activeDemand ? 'demanda_ativa' : (scored.signals.acquisition ? 'captacao' : 'sem_sinal'),
     sinais: {
-      como_achei: `Resultado publico encontrado pela busca ${queryInfo?.fonte || 'web'}.`,
+      como_achei: `Página pública encontrada por ${queryInfo?.provider || 'busca web'}; origem classificada pelo domínio real: ${fonte}.`,
       busca: queryInfo?.query || '',
       evidencia: evidence,
       publicado_em: result?.published_date || null,
       sinais_comerciais: scored.signals,
-      identidade_por_url: !instagram && !scored.email && !scored.website ? true : undefined,
+      qualificacao: {
+        pontuacao: scored.score,
+        faixa: scored.score >= 80 ? 'prioridade' : 'qualificado',
+        fatores: scored.factors,
+        evidencias: scored.reasons,
+        capacidade_de_pagar_2000_comprovada: false,
+        observacao: 'Pontuação indica sinais públicos de potencial, não comprova orçamento nem intenção de compra. Validar na conversa.',
+      },
+      canais_publicos: {
+        instagram: scored.instagramUrl || null,
+        linkedin: scored.linkedinUrl || null,
+        youtube: scored.youtubeUrl || null,
+        site: scored.website ? (/^https?:\/\//i.test(scored.website) ? scored.website : `https://${scored.website}`) : null,
+        email: scored.email || null,
+        whatsapp: whatsapp || null,
+        cidade: scored.city || null,
+      },
+      oportunidade: {
+        servico_recomendado: scored.signals.activeDemand
+          ? 'Edição sob demanda e produção recorrente'
+          : (scored.signals.acquisition ? 'Criativos de campanha e vídeos de lançamento' : 'Reels e cortes em operação recorrente'),
+        proxima_acao: 'Validar necessidade, decisor e orçamento antes de apresentar proposta.',
+      },
+      pesquisa: { provedor: queryInfo?.provider || 'tavily', angulo: queryInfo?.angle || null },
     },
-    resumo: `${evidence}${evidence ? ' ' : ''}Sinal de adequacao: ${scored.reasons.join(', ')}.`,
+    resumo: `${evidence}${evidence ? ' ' : ''}Por que conversar: ${scored.reasons.slice(0, 4).join('; ')}. Hipótese de oportunidade: ${scored.signals.activeDemand ? 'demanda pública por edição, a confirmar.' : (scored.signals.acquisition ? 'campanha/oferta pode demandar mais peças de vídeo, a confirmar.' : 'produção recorrente de conteúdo pode ser útil, a validar.')} Potencial de contrato mensal de R$ 2 mil não é comprovado por fontes públicas.`,
     canal: instagram ? 'instagram' : 'outro',
     mensagens,
   };
 }
 
-function buildQueryPlan(roundNumber = 1, customInstruction = '') {
+function buildQueryPlan(roundNumber = 1, customInstruction = '', { expansionNiches = [] } = {}) {
   const round = Math.max(1, Number(roundNumber) || 1);
-  const variant = (round - 1) % 2;
   const nicheQueries = NICHE_SEARCHES.map((item) => ({
-    fonte: variant === 0 ? 'instagram' : 'web',
+    fonte: 'web',
+    provider: 'tavily',
     nicho: item.nicho,
-    query: variant === 0
-      ? `site:instagram.com (${item.terms}) (${item.instagram}) Brasil`
-      : `(${item.terms}) (${item.instagram}) Instagram Brasil perfil profissional`,
+    angle: `intent_${((round - 1) % SEARCH_ANGLES.length) + 1}`,
+    query: SEARCH_ANGLES[(round - 1) % SEARCH_ANGLES.length](item),
   }));
+  const expansions = [...new Set(expansionNiches)].slice(0, MAX_EXPANSION_QUERIES).map((niche) => {
+    const item = NICHE_SEARCHES.find((entry) => entry.nicho === niche);
+    if (!item) return null;
+    const baseAngle = (round - 1) % SEARCH_ANGLES.length;
+    const angleIndex = (baseAngle + ((NICHE_SEARCHES.indexOf(item) % (SEARCH_ANGLES.length - 1)) + 1)) % SEARCH_ANGLES.length;
+    return {
+      fonte: 'web', provider: 'tavily', nicho: item.nicho,
+      angle: `expansao_${angleIndex + 1}`,
+      query: SEARCH_ANGLES[angleIndex](item),
+      expansion: true,
+    };
+  }).filter(Boolean);
   const start = ((round - 1) * 2) % EXTRA_SEARCHES.length;
-  const extras = [0, 1].map((offset) => EXTRA_SEARCHES[(start + offset) % EXTRA_SEARCHES.length]);
-  const plan = [...nicheQueries, ...extras];
+  const extras = [0, 1].map((offset) => ({ ...EXTRA_SEARCHES[(start + offset) % EXTRA_SEARCHES.length], fonte: 'web', provider: 'tavily', angle: 'demanda_ativa' }));
+  const plan = [...nicheQueries, ...expansions, ...extras];
   const instruction = text(customInstruction, 180);
   if (instruction) {
-    plan[plan.length - 1] = {
-      fonte: 'web',
+    plan.push({
+      fonte: 'web', provider: 'tavily',
       nicho: 'Pesquisa solicitada',
       query: `${instruction} Brasil Instagram perfil profissional`,
       custom: true,
-    };
+      angle: 'pedido_manual',
+    });
   }
-  return plan.slice(0, MAX_QUERIES);
+  return plan;
 }
 
 function applyNicheQuota(candidates, perNiche = MAX_NEW_PER_NICHE) {
@@ -349,6 +485,47 @@ async function searchTavily(query) {
   return Array.isArray(data.results) ? data.results : [];
 }
 
+function buildYouTubeQueryPlan(roundNumber = 1) {
+  const index = (Math.max(1, Number(roundNumber) || 1) - 1) % NICHE_SEARCHES.length;
+  const niche = NICHE_SEARCHES[index];
+  return {
+    provider: 'youtube_data_api',
+    fonte: 'youtube',
+    nicho: niche.nicho,
+    angle: 'canal_publico',
+    query: `${niche.terms} ${niche.aliases} Brasil curso profissional especialista`,
+  };
+}
+
+async function searchYouTube(query, apiKey = YOUTUBE_API_KEY) {
+  if (!apiKey) throw new Error('YOUTUBE_API_KEY ausente');
+  const params = new URLSearchParams({
+    part: 'snippet',
+    type: 'channel',
+    q: query,
+    regionCode: 'BR',
+    relevanceLanguage: 'pt',
+    maxResults: '25',
+    key: apiKey,
+  });
+  const response = await fetch(`https://www.googleapis.com/youtube/v3/search?${params}`);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const reason = data?.error?.errors?.[0]?.reason || `youtube_${response.status}`;
+    throw new Error(reason);
+  }
+  return (Array.isArray(data.items) ? data.items : []).flatMap((item) => {
+    const channelId = item?.id?.channelId || item?.snippet?.channelId;
+    if (!channelId) return [];
+    return [{
+      title: item.snippet?.title || '',
+      content: item.snippet?.description || '',
+      url: `https://www.youtube.com/channel/${channelId}`,
+      published_date: null,
+    }];
+  });
+}
+
 async function closeRun(id, status, resumo, metricas, erro = null) {
   return api(`/execucoes/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status, resumo: text(resumo, 4000), metricas, erro } });
 }
@@ -357,12 +534,14 @@ export {
   applyNicheQuota,
   buildQueryPlan,
   cadenceFrom,
+  buildYouTubeQueryPlan,
   candidateFromResult,
   extractInstagram,
   extractWhatsapp,
   fonteFor,
   extractFollowers,
   scoreResult,
+  searchYouTube,
 };
 
 export async function runProspeccao({ force = false } = {}) {
@@ -394,7 +573,11 @@ export async function runProspeccao({ force = false } = {}) {
     numero_rodada: roundNumber,
     cadencia_minutos: cadence,
     fontes: [],
+    provedores_consultados: [],
+    consultas_detalhadas: [],
+    dominios_encontrados: {},
     bloqueadas: [],
+    conectores_indisponiveis: [],
     pesquisas: 0,
     resultados: 0,
     candidatos_avaliados: 0,
@@ -403,6 +586,10 @@ export async function runProspeccao({ force = false } = {}) {
     mensagens_rascunho: 0,
     duplicados: 0,
     ignorados_no_crm: 0,
+    descartes_por_motivo: {},
+    novos_por_nicho: {},
+    faltam_por_nicho: {},
+    alvo_por_nicho: MAX_NEW_PER_NICHE,
     por_nicho: {},
   };
   try {
@@ -418,7 +605,6 @@ export async function runProspeccao({ force = false } = {}) {
       .map((row) => text(row.resumo, 180))
       .filter(Boolean);
     const customInstruction = preferences[0] || '';
-    const queries = buildQueryPlan(roundNumber, customInstruction);
     const [rejectedRows, positiveRows] = await Promise.all([
       api('/prospects?status=descartado&limit=100').catch(() => ({ prospects: [] })),
       api('/prospects?status=quer_conversar,convertido&limit=100').catch(() => ({ prospects: [] })),
@@ -433,35 +619,112 @@ export async function runProspeccao({ force = false } = {}) {
     metricas.feedback_aprovacao = rejectionCounts;
     metricas.nichos_que_avancaram = preferredNiches;
     const unique = new Map();
-    for (const queryInfo of queries) {
-      metricas.pesquisas += 1;
-      try {
-        const results = await searchTavily(queryInfo.query);
-        metricas.fontes.push(queryInfo.fonte);
-        metricas.resultados += results.length;
-        results.forEach((result) => {
-          const url = canonicalUrl(result?.url);
-          if (!url) return;
-          if (!unique.has(url)) unique.set(url, { result, queryInfo });
-          else {
-            const previous = unique.get(url);
-            const merged = { ...previous.result };
-            merged.title ||= result.title;
-            merged.content = [merged.content, result.content].filter(Boolean).join(' ');
-            merged.raw_content ||= result.raw_content;
-            unique.set(url, { result: merged, queryInfo: previous.queryInfo });
-          }
-        });
-      } catch (error) {
-        metricas.bloqueadas.push(`${queryInfo.fonte}: ${error.message}`);
-      }
-    }
+    const candidateKeysByUrl = new Map();
+    const appendResults = (results, queryInfo) => {
+      metricas.resultados += results.length;
+      const providerCounts = metricas.provedores_consultados.find((item) => item.provedor === queryInfo.provider);
+      if (providerCounts) providerCounts.resultados += results.length;
+      results.forEach((result) => {
+        const url = canonicalUrl(result?.url);
+        if (!url) return;
+        const source = fonteFor(url, 'web');
+        metricas.dominios_encontrados[source] = (metricas.dominios_encontrados[source] || 0) + 1;
+        if (!unique.has(url)) unique.set(url, { result, queryInfo });
+        else {
+          const previous = unique.get(url);
+          const merged = { ...previous.result };
+          merged.title ||= result.title;
+          merged.content = [merged.content, result.content].filter(Boolean).join(' ');
+          merged.raw_content ||= result.raw_content;
+          unique.set(url, { result: merged, queryInfo: previous.queryInfo });
+        }
+      });
+    };
 
-    const evaluated = [...unique.values()]
-      .map(({ result, queryInfo }) => candidateFromResult(result, queryInfo, learning))
-      .filter(Boolean)
-      .sort((a, b) => b.score - a.score);
-    const candidates = applyNicheQuota(evaluated);
+    const executeSearches = async (searches) => {
+      for (const queryInfo of searches) {
+        metricas.pesquisas += 1;
+        if (!metricas.provedores_consultados.some((item) => item.provedor === queryInfo.provider)) {
+          metricas.provedores_consultados.push({ provedor: queryInfo.provider, chamadas: 0, resultados: 0 });
+        }
+        const providerCounts = metricas.provedores_consultados.find((item) => item.provedor === queryInfo.provider);
+        providerCounts.chamadas += 1;
+        const log = { provedor: queryInfo.provider, nicho: queryInfo.nicho, angulo: queryInfo.angle, consulta: queryInfo.query, resultados: 0, erro: null };
+        try {
+          const results = queryInfo.provider === 'youtube_data_api'
+            ? await searchYouTube(queryInfo.query)
+            : await searchTavily(queryInfo.query);
+          log.resultados = results.length;
+          appendResults(results, queryInfo);
+        } catch (error) {
+          log.erro = error.message;
+          metricas.bloqueadas.push(`${queryInfo.provider}/${queryInfo.nicho}: ${error.message}`);
+        }
+        metricas.consultas_detalhadas.push(log);
+      }
+    };
+
+    const evaluateUnique = () => {
+      metricas.descartes_por_motivo = {};
+      const qualified = [];
+      for (const { result, queryInfo } of unique.values()) {
+        const scored = scoreResult(result, learning);
+        if (!scored.qualification) {
+          const reason = scored.factors.capacidade_financeira < 8
+            ? 'sinal_financeiro_insuficiente'
+            : scored.factors.potencial_recorrente < 6
+              ? 'potencial_recorrente_insuficiente'
+              : 'evidencia_total_abaixo_do_corte';
+          metricas.descartes_por_motivo[reason] = (metricas.descartes_por_motivo[reason] || 0) + 1;
+          continue;
+        }
+        const candidate = candidateFromResult(result, queryInfo, learning);
+        if (candidate) qualified.push(candidate);
+        else metricas.descartes_por_motivo.url_ou_identidade_invalida = (metricas.descartes_por_motivo.url_ou_identidade_invalida || 0) + 1;
+      }
+      return qualified.sort((a, b) => b.score - a.score);
+    };
+
+    const checkNovelCandidates = async (candidates) => {
+      if (!candidates.length) return [];
+      try {
+        const checked = await api('/prospects/check', {
+          method: 'POST',
+          body: { candidatos: candidates.map(({ email, instagram, site, fonte_url, whatsapp }) => ({ email, instagram, site, fonte_url, whatsapp })) },
+        });
+        candidates.forEach((candidate, index) => {
+          candidateKeysByUrl.set(candidate.fonte_url, checked.resultados?.[index]?.dedupe_key || candidateDedupeKey(candidate));
+        });
+        return candidates.filter((candidate, index) => checked.resultados?.[index]?.novo);
+      } catch (error) {
+        metricas.bloqueadas.push(`checagem de duplicados: ${error.message}`);
+        return candidates;
+      }
+    };
+
+    const initialQueries = buildQueryPlan(roundNumber, customInstruction);
+    await executeSearches(initialQueries);
+    const youtubeQuery = buildYouTubeQueryPlan(roundNumber);
+    if (YOUTUBE_API_KEY) await executeSearches([youtubeQuery]);
+    else metricas.conectores_indisponiveis.push('YouTube Data API: secret YOUTUBE_API_KEY não configurado no GitHub Actions.');
+
+    let evaluated = evaluateUnique();
+    let newCandidates = await checkNovelCandidates(evaluated);
+    const initialCounts = newCandidates.reduce((counts, candidate) => {
+      counts[candidate.nicho] = (counts[candidate.nicho] || 0) + 1;
+      return counts;
+    }, {});
+    const nichesNeedingExpansion = NICHE_SEARCHES
+      .map((item) => item.nicho)
+      .filter((niche) => (initialCounts[niche] || 0) < MAX_NEW_PER_NICHE);
+    if (nichesNeedingExpansion.length) {
+      const expansionQueries = buildQueryPlan(roundNumber, '', { expansionNiches: nichesNeedingExpansion });
+      await executeSearches(expansionQueries.filter((item) => item.expansion));
+      evaluated = evaluateUnique();
+      newCandidates = await checkNovelCandidates(evaluated);
+    }
+    const candidates = applyNicheQuota(newCandidates);
+
     metricas.resultados_unicos = unique.size;
     metricas.candidatos_avaliados = unique.size;
     metricas.candidatos_qualificados = evaluated.length;
@@ -469,6 +732,7 @@ export async function runProspeccao({ force = false } = {}) {
       counts[candidate.nicho] = (counts[candidate.nicho] || 0) + 1;
       return counts;
     }, {});
+    metricas.fontes = [...new Set([...unique.values()].map(({ result }) => fonteFor(result.url, 'web')))];
 
     let inserted = { inseridos: [], mensagens_agendadas: 0, ignorados: {} };
     if (candidates.length) {
@@ -479,6 +743,12 @@ export async function runProspeccao({ force = false } = {}) {
       metricas.duplicados = (ignored.ja_prospectados?.length || 0) + (ignored.duplicados_no_lote?.length || 0);
       metricas.ignorados_no_crm = ignored.ja_no_crm?.length || 0;
       metricas.invalidos = ignored.invalidos?.length || 0;
+      const insertedKeys = new Set((inserted.inseridos || []).map((item) => item.dedupe_key).filter(Boolean));
+      candidates.forEach((candidate) => {
+        if (insertedKeys.has(candidateKeysByUrl.get(candidate.fonte_url))) {
+          metricas.novos_por_nicho[candidate.nicho] = (metricas.novos_por_nicho[candidate.nicho] || 0) + 1;
+        }
+      });
       if (metricas.novos) {
         await api('/notificacoes', { method: 'POST', body: {
           tipo: 'info',
@@ -489,15 +759,20 @@ export async function runProspeccao({ force = false } = {}) {
       }
     }
 
-    const sourceSummary = [...new Set(metricas.fontes)].join(', ') || 'nenhuma fonte';
+    NICHE_SEARCHES.forEach((item) => {
+      const count = metricas.novos_por_nicho[item.nicho] || 0;
+      metricas.faltam_por_nicho[item.nicho] = Math.max(0, MAX_NEW_PER_NICHE - count);
+    });
+
+    const sourceSummary = metricas.fontes.join(', ') || 'nenhuma origem identificada';
     const zeroReason = metricas.resultados === 0
-      ? 'As fontes nao retornaram paginas.'
+      ? 'Nenhum provedor retornou páginas.'
       : metricas.candidatos_qualificados === 0
-        ? 'Os resultados nao trouxeram evidencia suficiente de perfil comercial.'
+        ? 'As páginas não atingiram o corte de evidência comercial e potencial recorrente.'
         : metricas.novos === 0
-          ? `Os qualificados ja estavam cadastrados (${metricas.duplicados} duplicados, ${metricas.ignorados_no_crm} ja no CRM).`
+          ? `Os qualificados já estavam cadastrados ou foram bloqueados (${metricas.duplicados} duplicados, ${metricas.ignorados_no_crm} no CRM).`
           : '';
-    const summary = `Rodada ${roundNumber}: ${metricas.pesquisas} consultas em ${sourceSummary}; ${metricas.resultados} resultados brutos, ${metricas.resultados_unicos} paginas unicas, ${metricas.candidatos_qualificados} perfis qualificados e ${metricas.novos} novos com mensagem pronta. ${metricas.bloqueadas.length ? `Falhas: ${metricas.bloqueadas.slice(0, 2).join(' | ')}.` : ''} ${zeroReason}`.trim();
+    const summary = `Rodada ${roundNumber}: ${metricas.pesquisas} consultas reais (${metricas.provedores_consultados.map((item) => `${item.provedor}: ${item.chamadas}`).join(', ')}); domínios/origens encontrados: ${sourceSummary}; ${metricas.resultados} resultados brutos, ${metricas.resultados_unicos} páginas únicas, ${metricas.candidatos_qualificados} qualificados pelo corte de 65/100 e ${metricas.novos} novos com mensagem personalizada em rascunho. ${metricas.conectores_indisponiveis.join(' ')} ${metricas.bloqueadas.length ? `Falhas: ${metricas.bloqueadas.slice(0, 2).join(' | ')}.` : ''} ${zeroReason}`.trim();
     const status = metricas.bloqueadas.length || !metricas.novos ? 'parcial' : 'ok';
     await closeRun(runId, status, summary, metricas, metricas.bloqueadas.length ? metricas.bloqueadas.join(' | ') : null);
     return { skipped: false, status, metricas, resumo: summary };

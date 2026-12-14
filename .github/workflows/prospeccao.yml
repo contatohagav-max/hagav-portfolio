@@ -30,5 +30,6 @@ jobs:
           AUTOMATION_API_BASE: https://hagav.com.br/api/automacao
           AUTOMATION_TOKEN: ${{ secrets.HAGAV_AUTOMATION_TOKEN }}
           TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           TZ: America/Sao_Paulo
         run: node automacoes/prospeccao/runner.mjs

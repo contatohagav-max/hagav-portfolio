@@ -6,9 +6,10 @@ export const PROSPECT_STATUS_LABELS = {
   respondeu: 'Respondeu',
   quer_conversar: 'Quer conversar',
   em_conversa: 'Em conversa',
-  convertido: 'Virou lead',
+  proposta_enviada: 'Proposta enviada',
+  convertido: 'Fechado',
   nao_agora: 'Não agora',
-  sem_interesse: 'Sem interesse',
+  sem_interesse: 'Perdido',
   sem_resposta: 'Sem resposta',
   descartado: 'Descartado',
   descadastrado: 'Não contatar',
@@ -20,6 +21,7 @@ export const PROSPECT_STATUS_COLORS = {
   respondeu: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
   quer_conversar: 'bg-hagav-gold/15 text-hagav-gold border-hagav-gold/40',
   em_conversa: 'bg-orange-500/15 text-orange-300 border-orange-500/30',
+  proposta_enviada: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
   convertido: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
   nao_agora: 'bg-zinc-500/15 text-zinc-300 border-zinc-500/30',
   sem_interesse: 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30',
@@ -50,6 +52,7 @@ export const CLASSIFICACAO_LABELS = {
 export const PROSPECT_TABS = [
   { key: 'quer_conversar', label: 'Querem conversar', statuses: ['quer_conversar'] },
   { key: 'em_conversa', label: 'Em conversa', statuses: ['em_conversa'] },
+  { key: 'proposta_enviada', label: 'Proposta enviada', statuses: ['em_conversa'] },
   { key: 'respondeu', label: 'Responderam', statuses: ['respondeu'] },
   { key: 'em_sequencia', label: 'Em sequência', statuses: ['em_sequencia'] },
   { key: 'fila', label: 'Na fila', statuses: ['novo'] },
@@ -99,10 +102,13 @@ export async function fetchProspects({ statuses, search, limit = 500 } = {}) {
 export async function fetchProspectStatusCounts() {
   const client = getSupabase();
   if (!client) return {};
-  const { data, error } = await client.from('prospects').select('status').limit(10000);
+  const { data, error } = await client.from('prospects').select('status,sinais').limit(10000);
   if (error) throw error;
   return (data || []).reduce((acc, row) => {
     acc[row.status] = (acc[row.status] || 0) + 1;
+    if (row.status === 'em_conversa' && row.sinais?.comercial?.proposta_enviada_em) {
+      acc.proposta_enviada = (acc.proposta_enviada || 0) + 1;
+    }
     return acc;
   }, {});
 }
@@ -195,6 +201,23 @@ export async function updateProspect(id, patch) {
     await cancelPendingMessages(id);
   }
   return data;
+}
+
+export async function markProposalSent(prospect, actorEmail = '') {
+  const sinais = prospect?.sinais && typeof prospect.sinais === 'object' ? prospect.sinais : {};
+  const comercial = sinais.comercial && typeof sinais.comercial === 'object' ? sinais.comercial : {};
+  await cancelPendingMessages(prospect.id);
+  return updateProspect(prospect.id, {
+    status: 'em_conversa',
+    sinais: {
+      ...sinais,
+      comercial: {
+        ...comercial,
+        proposta_enviada_em: new Date().toISOString(),
+        proposta_enviada_por: actorEmail || null,
+      },
+    },
+  });
 }
 
 // Registra consentimento explicito para mensagens iniciadas pela HAGAV no WhatsApp.

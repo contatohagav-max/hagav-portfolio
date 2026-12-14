@@ -24,6 +24,24 @@ export function ChanceBadge({ info, compacto = false }) {
   );
 }
 
+export function QualificacaoBadge({ prospect }) {
+  const qualification = prospect?.sinais?.qualificacao;
+  if (!qualification) return null;
+  const score = Number(qualification.pontuacao ?? prospect.score ?? 0);
+  const priority = qualification.faixa === 'prioridade' || score >= 80;
+  return (
+    <span
+      className={classNames(
+        'inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-semibold whitespace-nowrap',
+        priority ? 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10' : 'text-hagav-gold border-hagav-gold/30 bg-hagav-gold/10',
+      )}
+      title="Score baseado em sinais públicos de potencial; não comprova orçamento ou intenção de compra."
+    >
+      Score {score} · {priority ? 'prioridade' : 'qualificado'}
+    </span>
+  );
+}
+
 export function QuadranteTag({ info }) {
   if (!info) return null;
   const q = QUADRANTES[info.quadrante];

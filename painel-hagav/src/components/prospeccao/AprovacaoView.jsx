@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Check, Copy, ExternalLink, Eye, Instagram, Mail, MessageCircle, Send, ThumbsDown, ThumbsUp } from 'lucide-react';
 import EmptyState from '@/components/ui/EmptyState';
-import { ChanceBadge, QuadranteTag } from '@/components/prospeccao/ChanceBadge';
+import { ChanceBadge, QuadranteTag, QualificacaoBadge } from '@/components/prospeccao/ChanceBadge';
 import { calcularChance } from '@/lib/prospeccao-chance';
 import {
   MOTIVOS_REPROVACAO,
@@ -357,8 +357,9 @@ function CartaoPessoa({ item, onAbrir }) {
         </span>
       </div>
       <span className="flex flex-wrap items-center gap-1.5">
-        <ChanceBadge info={info} />
-        <QuadranteTag info={info} />
+        {prospect.sinais?.qualificacao
+          ? <QualificacaoBadge prospect={prospect} />
+          : <><ChanceBadge info={info} /><QuadranteTag info={info} /></>}
         {emails > 0 && (
           <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border border-hagav-border text-hagav-light">
             <Mail size={11} aria-hidden="true" /> {emails} {emails === 1 ? 'email' : 'emails'}
@@ -403,7 +404,11 @@ export default function AprovacaoView({ drafts, onAbrir }) {
   const ordenados = useMemo(
     () => drafts
       .map((d) => ({ ...d, info: calcularChance(d.prospect) }))
-      .sort((a, b) => b.info.chance - a.info.chance),
+      .sort((a, b) => {
+        const scoreA = a.prospect.sinais?.qualificacao ? Number(a.prospect.sinais.qualificacao.pontuacao || a.prospect.score) : a.info.chance;
+        const scoreB = b.prospect.sinais?.qualificacao ? Number(b.prospect.sinais.qualificacao.pontuacao || b.prospect.score) : b.info.chance;
+        return scoreB - scoreA;
+      }),
     [drafts],
   );
   const nichos = useMemo(
@@ -426,7 +431,7 @@ export default function AprovacaoView({ drafts, onAbrir }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-hagav-gray">
-          {filtrados.length} oportunidades · ordenadas pela chance de fechar. Revise o perfil e a mensagem; o executor não envia prospecção fria.
+          {filtrados.length} oportunidades · priorizadas por evidência de potencial. A pontuação não comprova orçamento; revise o contexto e a mensagem antes de abordar.
         </p>
         {nichos.length > 1 && (
           <select value={nichoFiltro} onChange={(event) => setNichoFiltro(event.target.value)} className="hselect sm:w-64" aria-label="Filtrar oportunidades por nicho">

@@ -1,5 +1,16 @@
 import assert from 'node:assert/strict';
-import { applyNicheQuota, buildQueryPlan, cadenceFrom, candidateFromResult, extractInstagram, extractWhatsapp, fonteFor, scoreResult } from './runner.mjs';
+import {
+  applyNicheQuota,
+  buildQueryPlan,
+  buildYouTubeQueryPlan,
+  cadenceFrom,
+  candidateFromResult,
+  extractInstagram,
+  extractWhatsapp,
+  fonteFor,
+  scoreResult,
+  searchYouTube,
+} from './runner.mjs';
 
 assert.equal(cadenceFrom({ metricas: { cadencia_minutos: 30 } }), 30);
 assert.equal(cadenceFrom({ metricas: { cadencia_minutos: 45 } }), 180);
@@ -14,65 +25,77 @@ assert.equal(extractInstagram('https://www.instagram.com/teacher.paula/'), 'teac
 assert.equal(extractWhatsapp('WhatsApp: +55 (11) 99999-9999'), '5511999999999');
 
 const queryOnly = scoreResult({ title: 'Instagram', content: '', url: 'https://www.instagram.com/p/ABC123/' });
-assert.equal(queryOnly.score, 0, 'termos de consulta nao podem pontuar resultado vazio');
+assert.equal(queryOnly.score, 0, 'termos da consulta nao pontuam resultado sem evidencias');
+assert.equal(queryOnly.qualification, false);
 
-const result = {
-  title: 'Procuro editor de vídeo para lançamento',
-  content: 'Estamos contratando editor de vídeo para uma mentoria. Contato: contato@exemplo.com',
-  url: 'https://example.com/projeto',
-  published_date: '2026-12-12T10:00:00Z',
-};
-
-const score = scoreResult(result, 'editor de vídeo contratação');
-assert.ok(score.score >= 55);
-assert.equal(score.email, 'contato@exemplo.com');
-
-const candidate = candidateFromResult(result, { fonte: 'google', query: 'editor de vídeo contratação', nicho: 'Infoprodutores e mentores' });
-assert.ok(candidate);
-assert.equal(candidate.email, 'contato@exemplo.com');
-assert.equal(candidate.canal, 'outro', 'o rascunho permanece manual mesmo quando ha email');
-assert.equal(candidate.fonte, 'google');
-assert.equal(candidate.mensagens.length, 1);
-assert.match(candidate.mensagens[0].corpo, /R\$ 30 e R\$ 120/);
-
-const instagramCandidate = candidateFromResult({
-  title: 'Dra. Paula | Instagram',
-  content: 'Medica dermatologista. Conteudo de Reels sobre skincare, consultas e cursos. Lista de espera aberta.',
+const highSignalResult = {
+  title: 'Dra. Paula | Dermatologia, clínica e cursos',
+  content: 'Médica dermatologista com clínica própria. Publica Reels toda semana, divulga curso online com turma aberta e mentoria com acompanhamento contínuo. Campanha de tráfego pago ativa. Contato comercial: contato@clinicapaula.com.br',
   url: 'https://www.instagram.com/dra.paula.dermato/',
-  published_date: '2026-12-10T10:00:00Z',
-}, { fonte: 'instagram', nicho: 'Medicina e saude' });
-assert.ok(instagramCandidate);
-assert.equal(instagramCandidate.instagram, 'dra.paula.dermato');
-assert.equal(instagramCandidate.nicho, 'Medicina e saúde');
-assert.equal(instagramCandidate.canal, 'instagram');
-assert.ok(instagramCandidate.mensagens[0].corpo.includes('Dra. Paula'));
+  published_date: new Date().toISOString(),
+};
+const score = scoreResult(highSignalResult);
+assert.ok(score.score >= 65);
+assert.equal(score.qualification, true);
+assert.equal(score.factors.capacidade_financeira, 25);
+assert.equal(score.factors.potencial_recorrente, 20);
+assert.equal(score.email, 'contato@clinicapaula.com.br');
 
-const professionalCandidate = candidateFromResult({
-  title: 'Dra. Marina | Dermatologia',
-  content: 'Medica dermatologista. Consultas e procedimentos com agendamento pelo perfil.',
-  url: 'https://www.instagram.com/dra.marina.dermato/',
-}, { fonte: 'instagram', nicho: 'Medicina e saude' });
-assert.ok(professionalCandidate, 'perfil profissional com oferta e perfil publico deve ser revisavel');
+const followerCountMustNotChangeScore = scoreResult({
+  ...highSignalResult,
+  content: `${highSignalResult.content} 2 milhões de seguidores`,
+});
+assert.equal(followerCountMustNotChangeScore.score, score.score, 'seguidores nao representam capacidade financeira');
+assert.equal(followerCountMustNotChangeScore.factors.capacidade_financeira, score.factors.capacidade_financeira);
 
-const withoutEvidence = candidateFromResult({
-  title: 'Instagram', content: 'Perfil público no Instagram', url: 'https://www.instagram.com/p/ABC123/',
-}, { fonte: 'instagram', query: 'curso online mentoria reels' });
-assert.equal(withoutEvidence, null, 'nao criar prospect a partir apenas do texto da busca');
+const candidate = candidateFromResult(highSignalResult, {
+  fonte: 'web', provider: 'tavily', query: 'dermatologia curso reels', nicho: 'Medicina e saúde',
+});
+assert.ok(candidate);
+assert.equal(candidate.email, 'contato@clinicapaula.com.br');
+assert.equal(candidate.fonte, 'instagram', 'origem deve vir do dominio real, nao do nome da consulta');
+assert.equal(candidate.canal, 'instagram');
+assert.equal(candidate.sinais.qualificacao.pontuacao, candidate.score);
+assert.equal(candidate.sinais.qualificacao.capacidade_de_pagar_2000_comprovada, false);
+assert.equal(candidate.sinais.oportunidade.servico_recomendado, 'Criativos de campanha e vídeos de lançamento');
+assert.match(candidate.mensagens[0].corpo, /recorrente/);
+assert.match(candidate.resumo, /não é comprovado/);
 
-const queryPlan = buildQueryPlan(1, 'procurar psicologos com curso online');
-assert.equal(queryPlan.length, 10);
-assert.equal(new Set(queryPlan.slice(0, 8).map((item) => item.nicho)).size, 8);
-assert.equal(queryPlan[0].fonte, 'instagram');
-assert.ok(queryPlan[9].custom);
-assert.match(queryPlan[9].query, /procurar psicologos/);
-assert.equal(buildQueryPlan(2)[0].fonte, 'web');
+const lowSignal = candidateFromResult({
+  title: 'Instagram',
+  content: 'Perfil público no Instagram, 2 milhões de seguidores.',
+  url: 'https://www.instagram.com/p/ABC123/',
+}, { provider: 'tavily', query: 'curso online mentoria reels', nicho: 'Infoprodutores' });
+assert.equal(lowSignal, null, 'nao promover perfil sem evidencias comerciais e recorrentes');
+
+const webResult = candidateFromResult({
+  title: 'Instituto de formação profissional com cursos online',
+  content: 'Escola profissionalizante e empresa com matrículas abertas, curso online e mentoria. Publica vídeos semanais e tem campanha de tráfego pago ativa. Contato: vendas@instituto-exemplo.com.br',
+  url: 'https://instituto-exemplo.com.br/cursos',
+  published_date: new Date().toISOString(),
+}, { fonte: 'instagram', provider: 'tavily', query: 'curso profissionalizante', nicho: 'Cursos profissionalizantes' });
+assert.equal(webResult?.fonte, 'web', 'nao rotular site como Instagram por causa da consulta');
+
+const queryPlan = buildQueryPlan(1, 'buscar dermatologistas com curso online');
+assert.equal(queryPlan.length, 13, '10 nichos, 2 pesquisas rotativas e 1 pedido customizado');
+assert.equal(new Set(queryPlan.slice(0, 10).map((item) => item.nicho)).size, 10);
+assert.ok(queryPlan[12].custom);
+assert.match(queryPlan[12].query, /buscar dermatologistas/);
+assert.notEqual(buildQueryPlan(1)[0].query, buildQueryPlan(2)[0].query, 'rotacao muda o angulo de busca');
+
+const expansion = buildQueryPlan(1, '', { expansionNiches: ['Medicina e saúde'] }).filter((item) => item.expansion);
+assert.equal(expansion.length, 1);
+assert.notEqual(expansion[0].query, buildQueryPlan(1)[0].query, 'expansao usa consulta diferente da primeira passada');
+assert.equal(buildYouTubeQueryPlan(1).provider, 'youtube_data_api');
+assert.match(buildYouTubeQueryPlan(1).query, /Brasil/);
+await assert.rejects(searchYouTube('medicos', ''), /YOUTUBE_API_KEY ausente/);
 
 const limited = applyNicheQuota([
-  { nicho: 'Medicina', score: 90 },
-  { nicho: 'Medicina', score: 80 },
+  { nicho: 'Medicina e saúde', score: 90 },
+  { nicho: 'Medicina e saúde', score: 80 },
   { nicho: 'Psicologia', score: 75 },
 ], 1);
 assert.equal(limited.length, 2);
-assert.deepEqual(limited.map((item) => item.nicho), ['Medicina', 'Psicologia']);
+assert.deepEqual(limited.map((item) => item.nicho), ['Medicina e saúde', 'Psicologia']);
 
 console.log('prospeccao runner tests passed');

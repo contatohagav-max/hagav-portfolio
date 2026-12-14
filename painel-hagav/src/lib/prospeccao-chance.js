@@ -135,7 +135,12 @@ export function calcularChance(prospect = {}) {
 
 export function ordenarPorChance(prospects = []) {
   return [...prospects]
-    .map((p) => ({ p, c: calcularChance(p).chance }))
-    .sort((a, b) => b.c - a.c)
+    .map((p) => ({
+      p,
+      score: p?.sinais?.qualificacao
+        ? Number(p.sinais.qualificacao.pontuacao ?? p.score ?? 0)
+        : calcularChance(p).chance,
+    }))
+    .sort((a, b) => b.score - a.score)
     .map((x) => x.p);
 }
